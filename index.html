@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0b0d" />
+    <title>EAST IS UP — The Twenty One Pilots Lore Archive</title>
+    <meta name="description" content="A walking journey through the complete Twenty One Pilots narrative — Blurryface, Dema, Trench, Scaled and Icy, Clancy, Breach." />
+    <link rel="preload" href="/fonts/archivo-100-900.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/ibm-plex-mono-400.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <div id="overlay"></div>
+      <header id="hud" hidden>
+        <div class="hud-wordmark" id="hud-wordmark">EAST&nbsp;IS&nbsp;UP</div>
+        <div class="hud-right">
+          <button id="audio-toggle" class="hud-btn" aria-label="Toggle sound" aria-pressed="false"></button>
+        </div>
+      </header>
+      <nav id="nav" aria-label="Chapters" hidden></nav>
+      <div id="progress-rail" hidden><div id="progress-fill"></div></div>
+      <div id="preloader" role="status" aria-label="Loading"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
