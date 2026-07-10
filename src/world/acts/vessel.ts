@@ -91,10 +91,10 @@ export const vessel: ActBuilder = (ctx) => {
   roughStroke(c, [[190, 800], [190, 930]], ink, 12, 3, 4);
   roughStroke(c, [[840, 800], [840, 930]], ink, 12, 3, 4);
   grain(c, sk.size, 1400, '#3a332a', 0.05);
-  const piano = makeFlat(toTexture(sk), 11, 11, { opacity: 0.94 });
+  const piano = makeFlat(toTexture(sk), 12, 12, { opacity: 0.94 });
   at(0.42);
-  piano.position.set(tmp.x - 7.4, 5.0, tmp.z - 2);
-  piano.rotation.y = 0.42;
+  piano.position.set(tmp.x - 10.5, 5.6, tmp.z - 6);
+  piano.rotation.y = 0.5;
   group.add(piano);
   ctx.rig.addPOI({ t: a + (b - a) * 0.4, span: 0.02, target: piano.position.clone(), strength: 0.55 });
 

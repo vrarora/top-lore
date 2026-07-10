@@ -3,12 +3,16 @@ import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, randRange } from '../lib/sketch';
 import { Drift } from '../lib/particles';
 import { window01 } from '../../core/math';
+import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
 const staticVert = /* glsl */ `
   varying vec2 vUv;
+  varying float vDepth;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -17,6 +21,8 @@ const staticFrag = /* glsl */ `
   uniform vec3 uColor;
   uniform float uIntensity;
   varying vec2 vUv;
+  varying float vDepth;
+  ${fogFadeGlsl}
 
   float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -26,16 +32,16 @@ const staticFrag = /* glsl */ `
 
   void main() {
     float t = floor(uTime * 18.0);
-    float n = hash(floor(vUv * vec2(140.0, 90.0)) + t);
-    float sparks = step(0.965, n);
+    float n = hash(floor(vUv * vec2(210.0, 140.0)) + t);
+    float sparks = step(0.972, n);
     // drifting horizontal interference band
     float band = smoothstep(0.045, 0.0, abs(fract(vUv.y + uTime * 0.07) - 0.5) - 0.42);
     float scan = step(0.994, hash(vec2(floor(vUv.y * 220.0), t)));
-    float a = (sparks * 0.85 + band * 0.12 + scan * 0.5) * uIntensity;
+    float a = (sparks * 0.7 + band * 0.05 + scan * 0.4) * uIntensity;
     // fade plane edges
     float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x)
                * smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
-    gl_FragColor = vec4(uColor, a * edge);
+    gl_FragColor = vec4(uColor, a * edge * fogVisibility(vDepth));
   }
 `;
 
@@ -53,25 +59,98 @@ export const blurryface: ActBuilder = (ctx) => {
   const at = (t: number) => ctx.pathAt(a + (b - a) * t, tmp);
   const RED = '#ec2027';
 
-  // ---- the three circles ---------------------------------------------------
-  const circleMeshes: THREE.Mesh[] = [];
-  for (let i = 0; i < 3; i++) {
-    const sk = makeSketch(512);
-    roughCircle(sk.ctx, 256, 256, 168 + randRange(-14, 10), RED, 14 + i * 3, 6, 7);
-    grain(sk.ctx, 512, 500, RED, 0.05);
-    const size = 7 + i * 3.5;
-    const flat = makeFlat(toTexture(sk), size, size, { emissive: true });
-    circleMeshes.push(flat);
-    group.add(flat);
+  // ---- the nine circles (the album cover grid; two red, seven pale) ---------
+  const nine = makeSketch(1024);
+  {
+    const c = nine.ctx;
+    const pale = '#cfcbc4';
+    const cell = 1024 / 3;
+    let idx = 0;
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const cx = col * cell + cell / 2;
+        const cy = row * cell + cell / 2;
+        const r = cell * 0.36;
+        const color = idx === 2 || idx === 7 ? RED : pale;
+        roughCircle(c, cx, cy, r, color, 7, 4, 5);
+        c.save();
+        c.beginPath();
+        c.arc(cx, cy, r - 8, 0, Math.PI * 2);
+        c.clip();
+        switch (idx) {
+          case 0: // diagonal stripes
+            for (let s = -r; s < r; s += 22) roughStroke(c, [[cx + s - r * 0.7, cy + r], [cx + s + r * 0.7, cy - r]], color, 6, 2, 3);
+            break;
+          case 1: // branching veins
+            for (let s = 0; s < 5; s++) {
+              const ang = (s / 5) * Math.PI * 2 + 0.4;
+              roughStroke(c, [[cx, cy], [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]], color, 5, 2, 6);
+              roughStroke(c, [[cx + Math.cos(ang) * r * 0.5, cy + Math.sin(ang) * r * 0.5], [cx + Math.cos(ang + 0.5) * r, cy + Math.sin(ang + 0.5) * r]], color, 4, 1, 5);
+            }
+            break;
+          case 2: // fingerprint arcs (red)
+            for (let rr = 14; rr < r; rr += 16) roughCircle(c, cx + randRange(-6, 6), cy + randRange(-6, 6), rr, color, 4, 1, 3);
+            break;
+          case 3: // weave
+            for (let s = -r; s < r; s += 20) {
+              roughStroke(c, [[cx + s, cy - r], [cx + s, cy + r]], color, 5, 1, 3);
+              roughStroke(c, [[cx - r, cy + s], [cx + r, cy + s]], color, 5, 1, 3);
+            }
+            break;
+          case 4: // shards
+            for (let s = 0; s < 8; s++) {
+              const a1 = randRange(0, Math.PI * 2);
+              roughStroke(c, [[cx + Math.cos(a1) * r * 0.2, cy + Math.sin(a1) * r * 0.2], [cx + Math.cos(a1 + randRange(-0.4, 0.4)) * r, cy + Math.sin(a1 + randRange(-0.4, 0.4)) * r]], color, 5, 2, 4);
+            }
+            break;
+          case 5: // chevron zigzag
+            for (let y = cy - r; y < cy + r; y += 26) {
+              const pts: [number, number][] = [];
+              for (let x = cx - r, k = 0; x <= cx + r; x += 18, k++) pts.push([x, y + (k % 2 ? 10 : -10)]);
+              roughStroke(c, pts, color, 5, 1, 2);
+            }
+            break;
+          case 6: // static dots
+            for (let s = 0; s < 260; s++) {
+              c.globalAlpha = randRange(0.2, 0.8);
+              c.fillStyle = color;
+              c.fillRect(cx + randRange(-r, r), cy + randRange(-r, r), 4, 4);
+            }
+            c.globalAlpha = 1;
+            break;
+          case 7: // red grass strokes
+            for (let s = -r; s < r; s += 12) roughStroke(c, [[cx + s, cy + r], [cx + s + randRange(-10, 10), cy - randRange(0, r)]], color, 4, 1, 4);
+            break;
+          case 8: // scattered birds
+            for (let s = 0; s < 12; s++) {
+              const bx = cx + randRange(-r * 0.8, r * 0.8);
+              const by = cy + randRange(-r * 0.8, r * 0.8);
+              roughStroke(c, [[bx - 12, by], [bx, by - 8], [bx + 12, by]], color, 4, 1, 2);
+            }
+            break;
+        }
+        c.restore();
+        idx++;
+      }
+    }
+    grain(c, 1024, 900, '#555', 0.05);
   }
-  at(0.3);
-  circleMeshes[0].position.set(tmp.x - 4.6, 2.6, tmp.z - 4);
-  at(0.42);
-  circleMeshes[1].position.set(tmp.x + 5.8, 3.8, tmp.z - 6);
+  const nineFlat = makeFlat(toTexture(nine), 10, 10, { opacity: 0.97 });
+  at(0.38);
+  nineFlat.position.set(tmp.x - 6.8, 4.6, tmp.z - 5);
+  nineFlat.rotation.y = 0.55;
+  group.add(nineFlat);
+  ctx.rig.addPOI({ t: a + (b - a) * 0.36, span: 0.024, target: nineFlat.position.clone(), strength: 0.55 });
+
+  // one lone monumental red circle deeper in the void
+  const lone = makeSketch(512);
+  roughCircle(lone.ctx, 256, 256, 172, RED, 16, 6, 7);
+  grain(lone.ctx, 512, 500, RED, 0.05);
+  const loneFlat = makeFlat(toTexture(lone), 12, 12, { emissive: true });
   at(0.55);
-  circleMeshes[2].position.set(tmp.x - 6.2, 5.2, tmp.z - 9);
-  at(0.42);
-  ctx.rig.addPOI({ t: a + (b - a) * 0.38, span: 0.022, target: new THREE.Vector3(tmp.x + 4, 3.5, tmp.z - 6), strength: 0.45 });
+  loneFlat.position.set(tmp.x + 7.4, 5.4, tmp.z - 8);
+  group.add(loneFlat);
+  const circleMeshes = [nineFlat, loneFlat];
 
   // ---- the smeared figure ---------------------------------------------------
   {
@@ -114,6 +193,7 @@ export const blurryface: ActBuilder = (ctx) => {
         uTime: { value: Math.random() * 10 },
         uColor: { value: new THREE.Color(RED) },
         uIntensity: { value: 0.75 },
+        ...fogUniforms(),
       },
     });
     staticMats.push(mat);
@@ -181,6 +261,7 @@ export const blurryface: ActBuilder = (ctx) => {
     group,
     update(local, _dt, elapsed) {
       embers.update(elapsed);
+      syncFog(ctx.scene, staticMats);
       for (const m of staticMats) m.uniforms.uTime.value = elapsed;
       // circles slowly breathe
       for (let i = 0; i < circleMeshes.length; i++) {

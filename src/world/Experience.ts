@@ -18,6 +18,7 @@ export class Experience {
   readonly post: PostFX;
   private acts: ActInstance[] = [];
   private ambientLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
   private fog: THREE.Fog;
 
   constructor(canvas: HTMLCanvasElement, private quality: QualityProfile) {
@@ -42,6 +43,11 @@ export class Experience {
 
     this.ambientLight = new THREE.HemisphereLight('#ffffff', '#101014', 1);
     this.scene.add(this.ambientLight);
+
+    // A soft key light that travels with the camera: gives terrain, towers
+    // and props their form. Color/intensity follow the atmosphere.
+    this.keyLight = new THREE.DirectionalLight('#ffffff', 0.9);
+    this.scene.add(this.keyLight, this.keyLight.target);
   }
 
   buildActs(builders: Record<string, ActBuilder>): void {
@@ -80,8 +86,14 @@ export class Experience {
     this.fog.far = st.fogFar;
     (this.scene.background as THREE.Color).copy(st.bg);
     this.ambientLight.color.copy(st.ambient);
-    this.ambientLight.intensity = st.ambientIntensity;
+    this.ambientLight.intensity = 2.6 * st.ambientIntensity;
     this.ambientLight.groundColor.copy(st.bg);
+
+    const cam = this.rig.camera;
+    this.keyLight.color.copy(st.ambient);
+    this.keyLight.intensity = 1.9 * st.ambientIntensity;
+    this.keyLight.position.set(cam.position.x + 18, cam.position.y + 26, cam.position.z + 8);
+    this.keyLight.target.position.set(cam.position.x, 0, cam.position.z - 30);
 
     this.rig.update(progress, dt, elapsed, velocity);
 

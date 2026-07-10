@@ -42,18 +42,19 @@ const waterFrag = /* glsl */ `
   }
 
   void main() {
-    vec2 p = vWorld.xz * 0.35;
-    float n = noise(p + vec2(uTime * 0.08, uTime * 0.05))
-            + noise(p * 2.7 - vec2(uTime * 0.11, 0.0)) * 0.5;
-    vec3 col = uDeep * (0.75 + n * 0.3);
-    // moving glints
-    float g = noise(p * 6.0 + vec2(uTime * 0.5, -uTime * 0.3));
-    float glint = smoothstep(0.78, 0.97, g) * (0.4 + 0.6 * sin(uTime * 2.0 + g * 40.0));
-    col += uGlint * glint * 0.35;
-    // the city's red reflection lane
+    // stretched noise reads as long low swells, not droplets
+    vec2 p = vWorld.xz * vec2(0.55, 0.16);
+    float n = noise(p + vec2(uTime * 0.05, uTime * 0.045))
+            + noise(p * 3.1 - vec2(uTime * 0.08, 0.0)) * 0.5;
+    vec3 col = uDeep * (0.7 + n * 0.35);
+    // sparse moving glints
+    float g = noise(vWorld.xz * vec2(2.4, 1.1) + vec2(uTime * 0.4, -uTime * 0.25));
+    float glint = smoothstep(0.88, 0.985, g) * (0.3 + 0.7 * sin(uTime * 2.0 + g * 40.0));
+    col += uGlint * glint * 0.25;
+    // the city's red reflection lane — narrow and distant
     vec2 toCity = uCityPos.xz - vWorld.xz;
-    float lane = exp(-abs(toCity.x) * 0.05) * smoothstep(120.0, 10.0, abs(toCity.y));
-    col += uCityGlow * lane * (0.22 + 0.1 * n);
+    float lane = exp(-abs(toCity.x) * 0.28) * smoothstep(70.0, 8.0, abs(toCity.y));
+    col += uCityGlow * lane * (0.1 + 0.06 * n);
     float depth = length(vView);
     col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, depth));
     gl_FragColor = vec4(col, 1.0);

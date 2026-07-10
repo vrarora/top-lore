@@ -3,6 +3,7 @@ import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
 import { makeTerrain, fbm2 } from '../lib/terrain';
 import { Drift } from '../lib/particles';
+import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
 const YELLOW = '#fce300';
 
@@ -11,14 +12,16 @@ const flameVert = /* glsl */ `
   uniform float uPixelRatio;
   attribute float aSeed;
   varying float vSeed;
+  varying float vDepth;
   void main() {
     vec3 p = position;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float flick = 0.82 + 0.35 * sin(uTime * (6.0 + aSeed * 3.0) + aSeed * 80.0)
                         * sin(uTime * (2.3 + aSeed) + aSeed * 13.0);
-    gl_PointSize = (140.0 + aSeed * 60.0) * flick * uPixelRatio * (14.0 / -mv.z);
+    gl_PointSize = (85.0 + aSeed * 40.0) * flick * uPixelRatio * (14.0 / -mv.z);
     vSeed = aSeed;
+    vDepth = -mv.z;
   }
 `;
 
@@ -26,11 +29,15 @@ const flameFrag = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uTime;
   varying float vSeed;
+  varying float vDepth;
+  ${fogFadeGlsl}
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
     float warm = 0.5 + 0.5 * sin(uTime * 3.0 + vSeed * 40.0);
     vec3 col = mix(vec3(1.0, 0.62, 0.15), vec3(1.0, 0.85, 0.4), warm);
-    gl_FragColor = vec4(col, tex.a * 0.9);
+    // torches burn through a little more fog than solid objects do
+    float vis = mix(fogVisibility(vDepth), 1.0, 0.45);
+    gl_FragColor = vec4(col, tex.a * 0.9 * vis);
   }
 `;
 
@@ -50,8 +57,10 @@ export const trench: ActBuilder = (ctx) => {
   at(0.5);
   const centerZ = tmp.z;
   const heightAt = (x: number, z: number) =>
-    fbm2(x * 0.045, z * 0.045) * 2.2 + Math.pow(Math.min(Math.abs(x) / 44, 1), 1.7) * 16;
-  const terrainMat = new THREE.MeshStandardMaterial({ color: '#20281a', roughness: 1 });
+    fbm2(x * 0.045, z * 0.045) * 3.2 +
+    fbm2(x * 0.012 + 7, z * 0.012) * 4.0 +
+    Math.pow(Math.min(Math.abs(x) / 26, 1), 1.8) * 20;
+  const terrainMat = new THREE.MeshStandardMaterial({ color: '#4a5430', roughness: 1 });
   const terrain = makeTerrain(150, 150, ctx.quality.isTouch ? 56 : 80, (x, z) => heightAt(x, z + centerZ), terrainMat);
   terrain.position.set(0, 0, centerZ);
   group.add(terrain);
@@ -65,9 +74,9 @@ export const trench: ActBuilder = (ctx) => {
     const t = 0.05 + (i / TORCHES) * 0.9;
     at(t);
     const side = i % 2 === 0 ? -1 : 1;
-    const x = tmp.x + side * randRange(9, 34);
+    const x = tmp.x + side * randRange(8, 26);
     const z = tmp.z + randRange(-6, 6);
-    const y = heightAt(x, z - centerZ + centerZ) + 0.2;
+    const y = heightAt(x, z) + 0.2;
     flamePos[i * 3] = x;
     flamePos[i * 3 + 1] = y + 1.55;
     flamePos[i * 3 + 2] = z;
@@ -87,6 +96,7 @@ export const trench: ActBuilder = (ctx) => {
       uMap: { value: makeGlowTexture('rgba(255,190,90,1)') },
       uTime: { value: 0 },
       uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
+      ...fogUniforms(),
     },
   });
   const flames = new THREE.Points(flameGeo, flameMat);
@@ -198,6 +208,7 @@ export const trench: ActBuilder = (ctx) => {
     update(_local, _dt, elapsed) {
       petals.update(elapsed);
       flameMat.uniforms.uTime.value = elapsed;
+      syncFog(ctx.scene, [flameMat]);
       // tape ripples in the wind
       for (const tape of tapes) {
         const phase = (tape.userData as { phase: number }).phase;

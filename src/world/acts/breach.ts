@@ -3,6 +3,7 @@ import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
 import { Drift } from '../lib/particles';
 import { smoothstep } from '../../core/math';
+import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
 const RED = '#dc2422';
 
@@ -11,12 +12,14 @@ const eyesVert = /* glsl */ `
   uniform float uPixelRatio;
   attribute float aSeed;
   varying float vBlink;
+  varying float vDepth;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     // slow stare with occasional blinks
     float blink = smoothstep(0.08, 0.2, abs(sin(uTime * (0.22 + aSeed * 0.2) + aSeed * 31.0)));
     vBlink = blink;
+    vDepth = -mv.z;
     gl_PointSize = 46.0 * uPixelRatio * blink * (10.0 / -mv.z);
   }
 `;
@@ -25,9 +28,11 @@ const eyesFrag = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec3 uColor;
   varying float vBlink;
+  varying float vDepth;
+  ${fogFadeGlsl}
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    gl_FragColor = vec4(uColor, tex.a * vBlink * 0.95);
+    gl_FragColor = vec4(uColor, tex.a * vBlink * 0.95 * fogVisibility(vDepth));
   }
 `;
 
@@ -105,6 +110,7 @@ export const breach: ActBuilder = (ctx) => {
       uColor: { value: new THREE.Color('#ff3c32') },
       uTime: { value: 0 },
       uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
+      ...fogUniforms(),
     },
   });
   const eyes = new THREE.Points(eyeGeo, eyeMat);
@@ -134,28 +140,30 @@ export const breach: ActBuilder = (ctx) => {
     const sk = makeSketch(1024);
     const c = sk.ctx;
     const ink = '#d8cfc8';
-    // Clancy — left, standing, arms slightly raised
-    roughCircle(c, 330, 260, 62, ink, 7, 4, 6);
-    roughStroke(c, [[330, 322], [330, 640]], ink, 10, 4, 6);
-    roughStroke(c, [[330, 400], [250, 470]], ink, 7, 3, 5);
-    roughStroke(c, [[330, 400], [430, 380]], ink, 7, 3, 5);
-    roughStroke(c, [[330, 640], [285, 830]], ink, 8, 3, 5);
-    roughStroke(c, [[330, 640], [372, 830]], ink, 8, 3, 5);
-    // Nico — right, towering robed hood
-    roughStroke(c, [[560, 830], [575, 420], [640, 250], [700, 240], [760, 300], [790, 500], [800, 830]], ink, 9, 4, 7);
-    hatchFill(c, 575, 300, 215, 500, '#0d0708', 8, 0.25, 6);
+    // Clancy — left, standing, one hand reaching toward Nico
+    roughCircle(c, 300, 270, 56, ink, 7, 4, 6);
+    roughStroke(c, [[300, 326], [296, 630]], ink, 10, 4, 6);
+    roughStroke(c, [[298, 410], [214, 500]], ink, 7, 3, 5);
+    roughStroke(c, [[298, 400], [420, 350]], ink, 7, 3, 5); // reaching arm
+    roughStroke(c, [[296, 630], [252, 840]], ink, 8, 3, 5);
+    roughStroke(c, [[296, 630], [338, 840]], ink, 8, 3, 5);
+    // Nico — right, towering hooded robe, leaning over Clancy
+    roughStroke(c, [[600, 840], [612, 430], [660, 260], [730, 238], [790, 290], [816, 520], [828, 840]], ink, 9, 4, 7);
+    roughStroke(c, [[612, 430], [500, 360]], ink, 8, 3, 6); // Nico's arm reaching back
+    hatchFill(c, 615, 320, 200, 500, '#0d0708', 7, 0.25, 6);
     // hood hollow
-    roughCircle(c, 690, 300, 40, '#000000', 8, 3, 4);
-    // the overlap — red weave where they meet
-    hatchFill(c, 420, 350, 160, 420, RED, 9, -0.6, 5);
-    hatchFill(c, 430, 370, 140, 380, RED, 11, 0.7, 4);
+    roughCircle(c, 726, 296, 38, '#000000', 8, 3, 4);
+    // the merge — a tight red weave only where the reaching hands meet
+    hatchFill(c, 420, 310, 110, 110, RED, 7, -0.6, 5);
+    hatchFill(c, 428, 322, 94, 86, RED, 9, 0.7, 4);
+    roughCircle(c, 472, 360, 88, RED, 6, 3, 9);
     grain(c, 1024, 1400, '#866', 0.06);
     const merge = makeFlat(toTexture(sk), 12, 12, { opacity: 0.97 });
     at(0.55);
-    merge.position.set(tmp.x - 7.8, tmp.y + 3.4, tmp.z - 3);
-    merge.rotation.y = 0.5;
+    merge.position.set(tmp.x - 9.6, tmp.y + 3.2, tmp.z - 4);
+    merge.rotation.y = 0.55;
     group.add(merge);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.52, span: 0.026, target: merge.position.clone(), strength: 0.6 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.5, span: 0.03, target: merge.position.clone(), strength: 0.5 });
   }
 
   // ---- the logo coin --------------------------------------------------------------------------
@@ -220,6 +228,7 @@ export const breach: ActBuilder = (ctx) => {
     update(local, _dt, elapsed) {
       sparks.update(elapsed);
       eyeMat.uniforms.uTime.value = elapsed;
+      syncFog(ctx.scene, [eyeMat]);
       // debris orbits the path, rising slowly
       for (let i = 0; i < DEBRIS; i++) {
         const s = dSeeds[i];

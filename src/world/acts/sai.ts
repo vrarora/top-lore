@@ -3,6 +3,7 @@ import type { ActBuilder } from './Act';
 import { makeGlowTexture, randRange } from '../lib/sketch';
 import { makeTextPlane } from '../lib/textPlane';
 import { Drift } from '../lib/particles';
+import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
 const PINK = '#f088b0';
 const TEAL = '#78c0c8';
@@ -10,9 +11,12 @@ const CREAM = '#fdf5e6';
 
 const screenVert = /* glsl */ `
   varying vec2 vUv;
+  varying float vDepth;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -21,6 +25,8 @@ const screenFrag = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   varying vec2 vUv;
+  varying float vDepth;
+  ${fogFadeGlsl}
 
   float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -52,6 +58,7 @@ const screenFrag = /* glsl */ `
     // vignette of the tube
     vec2 d = uv - 0.5;
     col *= 1.0 - dot(d, d) * 0.9;
+    col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vDepth));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -141,8 +148,8 @@ export const sai: ActBuilder = (ctx) => {
   });
   const dragon = new THREE.Mesh(dragonGeo, dragonMat);
   at(0.45);
-  dragon.position.set(tmp.x - 8, 6.4, tmp.z + 12);
-  dragon.rotation.y = 0.35;
+  dragon.position.set(tmp.x - 12.5, 8.2, tmp.z + 14);
+  dragon.rotation.y = 0.12;
   group.add(dragon);
 
   // yellow flame at the mouth
@@ -157,7 +164,7 @@ export const sai: ActBuilder = (ctx) => {
   flame.scale.setScalar(2.6);
   group.add(flame);
 
-  ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: dragon.position.clone().add(new THREE.Vector3(0, 0, -2)), strength: 0.55 });
+  ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: dragon.position.clone().add(new THREE.Vector3(0, -1.5, -8)), strength: 0.4 });
 
   // ---- floating televisions ------------------------------------------------------
   const tvBody = new THREE.MeshStandardMaterial({ color: '#efe3d0', roughness: 0.55 });
@@ -173,13 +180,13 @@ export const sai: ActBuilder = (ctx) => {
     const mat = new THREE.ShaderMaterial({
       vertexShader: screenVert,
       fragmentShader: screenFrag,
-      uniforms: { uTime: { value: 0 }, uSeed: { value: Math.random() } },
+      uniforms: { uTime: { value: 0 }, uSeed: { value: Math.random() }, ...fogUniforms() },
     });
     screenMats.push(mat);
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.82, h * 0.74), mat);
     screen.position.z = w * 0.36;
     tv.add(screen);
-    at(0.14 + (i / TV_COUNT) * 0.78);
+    at(0.24 + (i / TV_COUNT) * 0.68);
     const side = i % 2 === 0 ? -1 : 1;
     tv.position.set(tmp.x + side * randRange(4, 8.5), randRange(1.6, 5.4), tmp.z + randRange(-3, 3));
     tv.rotation.set(randRange(-0.12, 0.12), side * -0.7 + randRange(-0.25, 0.25), randRange(-0.08, 0.08));
@@ -197,7 +204,7 @@ export const sai: ActBuilder = (ctx) => {
     letterSpacing: 22,
     opacity: 0.98,
   });
-  at(0.18);
+  at(0.3);
   billboard.position.set(tmp.x + 5.5, 6.8, tmp.z - 4);
   billboard.rotation.set(0, -0.5, -0.06);
   group.add(billboard);
@@ -253,14 +260,10 @@ export const sai: ActBuilder = (ctx) => {
       confetti.update(elapsed);
       dragonMat.uniforms.uTime.value = elapsed;
       for (const m of screenMats) m.uniforms.uTime.value = elapsed;
-      // fog uniforms follow the atmosphere (scene fog is authoritative)
-      const fog = ctx.scene.fog as THREE.Fog;
-      (dragonMat.uniforms.uFogColor.value as THREE.Color).copy(fog.color);
-      dragonMat.uniforms.uFogNear.value = fog.near;
-      dragonMat.uniforms.uFogFar.value = fog.far;
+      syncFog(ctx.scene, [dragonMat, ...screenMats]);
       // dragon drifts as a whole
-      dragon.position.y = 6.4 + Math.sin(elapsed * 0.5) * 0.5;
-      dragon.rotation.y = 0.35 + Math.sin(elapsed * 0.22) * 0.2;
+      dragon.position.y = 8.2 + Math.sin(elapsed * 0.5) * 0.5;
+      dragon.rotation.y = 0.12 + Math.sin(elapsed * 0.22) * 0.16;
       // flame follows the head (z=0 end of the tube, swim offset applied)
       headPos.set(Math.sin(elapsed * 1.4) * 1.4, Math.cos(elapsed * 1.1) * 0.7, 0.9);
       dragon.localToWorld(headPos);
