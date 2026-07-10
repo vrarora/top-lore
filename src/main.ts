@@ -3,48 +3,47 @@ import * as THREE from 'three';
 import { Ticker } from './core/Ticker';
 import { VirtualScroll } from './core/VirtualScroll';
 import { detectQuality } from './core/Quality';
+import { Experience } from './world/Experience';
+import type { ActBuilder } from './world/acts/Act';
 
-// --- placeholder boot: validates renderer + scroll pipeline ---
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const quality = detectQuality();
+const experience = new Experience(canvas, quality);
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(quality.dpr);
-renderer.setSize(innerWidth, innerHeight);
+// Placeholder act builders: a lit marker ring per act to validate the
+// atmosphere blending and camera path. Replaced by real environments.
+const placeholder: ActBuilder = (ctx) => {
+  const group = new THREE.Group();
+  const [a, b] = ctx.def.range;
+  const mat = new THREE.MeshStandardMaterial({ color: ctx.def.palette.accent, roughness: 0.6 });
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < 8; i++) {
+    const t = a + ((b - a) * i) / 8;
+    ctx.pathAt(t, tmp);
+    const m = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.06, 8, 48), mat);
+    m.position.copy(tmp);
+    m.position.y += 0.6;
+    group.add(m);
+  }
+  return { group };
+};
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#0b0b0d');
-scene.fog = new THREE.Fog('#0b0b0d', 4, 30);
+experience.buildActs(Object.fromEntries(
+  ['vessel', 'blurryface', 'dema', 'trench', 'sai', 'clancy', 'breach'].map((id) => [id, placeholder]),
+));
 
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 1.6, 0);
-
-const grid = new THREE.Group();
-const geo = new THREE.BoxGeometry(0.6, 0.6, 0.6);
-const mat = new THREE.MeshBasicMaterial({ color: '#fce300', wireframe: true });
-for (let i = 0; i < 60; i++) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set((Math.random() - 0.5) * 10, Math.random() * 3, -i * 1.5);
-  grid.add(m);
-}
-scene.add(grid);
-
-const scroll = new VirtualScroll(document.body, 24000);
+const scroll = new VirtualScroll(document.body, 30000);
 scroll.enabled = true;
 
 const ticker = new Ticker();
 ticker.add((dt, t) => {
   scroll.update(dt);
-  camera.position.z = -scroll.progress * 80;
-  grid.rotation.z = t * 0.02;
-  renderer.render(scene, camera);
+  experience.update(scroll.progress, dt, t, scroll.velocity);
 });
 ticker.start();
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+addEventListener('resize', () => experience.resize());
 
-console.log('[east-is-up] placeholder boot ok');
+console.log('[east-is-up] world boot ok');
+// @ts-expect-error debug handle
+window.__eiu = { experience, scroll, ticker };
