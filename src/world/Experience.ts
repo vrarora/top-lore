@@ -85,6 +85,7 @@ export class Experience {
 
     this.rig.update(progress, dt, elapsed, velocity);
 
+    this.post.glitch = 0; // acts accumulate into it below
     for (let i = 0; i < this.acts.length; i++) {
       const def = ACTS[i];
       const [a, b] = def.range;
