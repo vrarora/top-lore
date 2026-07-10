@@ -71,8 +71,8 @@ const dragonVert = /* glsl */ `
     vec3 p = position;
     // serpentine swim along the tube's local Z
     float w = p.z * 0.32;
-    p.x += sin(w + uTime * 1.4) * 1.4;
-    p.y += cos(w * 0.7 + uTime * 1.1) * 0.7;
+    p.x += sin(w + uTime * 1.4) * 0.9;
+    p.y += cos(w * 0.7 + uTime * 1.1) * 0.55;
     vNormal = normalize(normalMatrix * normal);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vPos = mv.xyz;
@@ -148,7 +148,7 @@ export const sai: ActBuilder = (ctx) => {
   });
   const dragon = new THREE.Mesh(dragonGeo, dragonMat);
   at(0.45);
-  dragon.position.set(tmp.x - 12.5, 8.2, tmp.z + 14);
+  dragon.position.set(tmp.x - 15, 11.5, tmp.z + 10);
   dragon.rotation.y = 0.12;
   group.add(dragon);
 
@@ -164,7 +164,7 @@ export const sai: ActBuilder = (ctx) => {
   flame.scale.setScalar(2.6);
   group.add(flame);
 
-  ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: dragon.position.clone().add(new THREE.Vector3(0, -1.5, -8)), strength: 0.4 });
+  ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: dragon.position.clone().add(new THREE.Vector3(2, -2.5, -8)), strength: 0.35 });
 
   // ---- floating televisions ------------------------------------------------------
   const tvBody = new THREE.MeshStandardMaterial({ color: '#efe3d0', roughness: 0.55 });
@@ -262,10 +262,10 @@ export const sai: ActBuilder = (ctx) => {
       for (const m of screenMats) m.uniforms.uTime.value = elapsed;
       syncFog(ctx.scene, [dragonMat, ...screenMats]);
       // dragon drifts as a whole
-      dragon.position.y = 8.2 + Math.sin(elapsed * 0.5) * 0.5;
+      dragon.position.y = 11.5 + Math.sin(elapsed * 0.5) * 0.5;
       dragon.rotation.y = 0.12 + Math.sin(elapsed * 0.22) * 0.16;
       // flame follows the head (z=0 end of the tube, swim offset applied)
-      headPos.set(Math.sin(elapsed * 1.4) * 1.4, Math.cos(elapsed * 1.1) * 0.7, 0.9);
+      headPos.set(Math.sin(elapsed * 1.4) * 0.9, Math.cos(elapsed * 1.1) * 0.55, 0.9);
       dragon.localToWorld(headPos);
       flame.position.copy(headPos);
       const flick = 0.75 + Math.sin(elapsed * 7.3) * 0.2;

@@ -170,15 +170,16 @@ export const breach: ActBuilder = (ctx) => {
   {
     const sk = makeSketch(512);
     const c = sk.ctx;
-    roughCircle(c, 256, 256, 190, RED, 13, 6, 5);
+    const COIN = '#ff4038';
+    roughCircle(c, 256, 256, 190, COIN, 13, 6, 5);
     // |  (two lens cutouts stacked → drawn as a bold bar)
-    roughStroke(c, [[196, 150], [196, 362]], RED, 15, 4, 4);
+    roughStroke(c, [[196, 150], [196, 362]], COIN, 15, 4, 4);
     // -
-    roughStroke(c, [[240, 256], [292, 256]], RED, 14, 4, 3);
+    roughStroke(c, [[240, 256], [292, 256]], COIN, 14, 4, 3);
     // / shaped like a 7
-    roughStroke(c, [[306, 158], [368, 158]], RED, 14, 4, 3);
-    roughStroke(c, [[368, 158], [318, 360]], RED, 15, 4, 4);
-    grain(c, 512, 400, RED, 0.06);
+    roughStroke(c, [[306, 158], [368, 158]], COIN, 14, 4, 3);
+    roughStroke(c, [[368, 158], [318, 360]], COIN, 15, 4, 4);
+    grain(c, 512, 400, COIN, 0.06);
     const coin = makeFlat(toTexture(sk), 6, 6, { emissive: true });
     at(0.8);
     coin.position.set(tmp.x + 6.4, tmp.y + 3, tmp.z - 2);

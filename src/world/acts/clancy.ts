@@ -26,6 +26,7 @@ const waterFrag = /* glsl */ `
   uniform vec3 uFogColor;
   uniform float uFogNear;
   uniform float uFogFar;
+  uniform float uNearEdge;
   varying vec3 vWorld;
   varying vec3 vView;
 
@@ -57,7 +58,9 @@ const waterFrag = /* glsl */ `
     col += uCityGlow * lane * (0.1 + 0.06 * n);
     float depth = length(vView);
     col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, depth));
-    gl_FragColor = vec4(col, 1.0);
+    // the sea materializes out of the previous room instead of cutting in
+    float edge = smoothstep(uNearEdge, uNearEdge - 26.0, vWorld.z);
+    gl_FragColor = vec4(col, edge);
   }
 `;
 
@@ -80,10 +83,12 @@ export const clancy: ActBuilder = (ctx) => {
   const waterMat = new THREE.ShaderMaterial({
     vertexShader: waterVert,
     fragmentShader: waterFrag,
+    transparent: true,
     uniforms: {
+      uNearEdge: { value: 0 },
       uTime: { value: 0 },
-      uDeep: { value: new THREE.Color('#150a0e') },
-      uGlint: { value: new THREE.Color('#b98f8f') },
+      uDeep: { value: new THREE.Color('#2a171d') },
+      uGlint: { value: new THREE.Color('#cfa5a5') },
       uCityGlow: { value: new THREE.Color(RED) },
       uCityPos: { value: cityPos },
       uFogColor: { value: new THREE.Color('#190d11') },
@@ -94,6 +99,11 @@ export const clancy: ActBuilder = (ctx) => {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(220, 170), waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.42, tmp.z);
+  water.renderOrder = 1;
+  // the leading edge of the sea sits just inside this act's own doorway
+  const doorway = new THREE.Vector3();
+  ctx.pathAt(a + 0.004, doorway);
+  waterMat.uniforms.uNearEdge.value = doorway.z;
   group.add(water);
 
   // ---- Voldsøy: the rocks and Ned --------------------------------------------------
@@ -251,10 +261,10 @@ export const clancy: ActBuilder = (ctx) => {
     box: { x: 30, y: 7, z: 90 },
     center: new THREE.Vector3(tmp.x, 2.5, tmp.z),
     color: '#c9a8a8',
-    size: [0.3, 0.8],
+    size: [0.25, 0.55],
     velocity: new THREE.Vector3(0.5, 0.06, 0.1),
     wander: 0.8,
-    opacity: 0.4,
+    opacity: 0.28,
   });
   group.add(spray.points);
 

@@ -117,19 +117,19 @@ export const dema: ActBuilder = (ctx) => {
       letterSpacing: 26,
       opacity: 0.9,
     });
-    label.position.set(x, 1.5, z + 0.8);
-    label.lookAt(x, 1.5, z + 10);
+    label.position.set(x, 2.2, z + 0.8);
+    label.lookAt(x, 2.2, z + 10);
     group.add(label);
   }
 
   // ---- neon gravestones -------------------------------------------------------
   const STONES = ctx.quality.isTouch ? 42 : 64;
-  const stoneGeo = new THREE.BoxGeometry(0.5, 0.85, 0.14);
+  const stoneGeo = new THREE.BoxGeometry(0.38, 0.68, 0.12);
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: '#3d4754',
+    color: '#2b323c',
     roughness: 0.9,
-    emissive: '#9fd8ff',
-    emissiveIntensity: 0.55,
+    emissive: '#8fc4ea',
+    emissiveIntensity: 0.32,
   });
   const stones = new THREE.InstancedMesh(stoneGeo, stoneMat, STONES);
   const glowPos = new Float32Array(STONES * 3);

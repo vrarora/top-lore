@@ -53,7 +53,7 @@ export class Overlay {
 
   update(progress: number): void {
     for (const p of this.plaques) {
-      const span = p.def.span ?? 0.02;
+      const span = p.def.span ?? 0.016;
       const w = window01(progress, p.def.t - span, p.def.t + span, span * 0.55);
       if (Math.abs(w - p.lastOpacity) < 0.008) continue;
       p.lastOpacity = w;

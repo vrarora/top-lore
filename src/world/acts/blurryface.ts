@@ -135,9 +135,9 @@ export const blurryface: ActBuilder = (ctx) => {
     }
     grain(c, 1024, 900, '#555', 0.05);
   }
-  const nineFlat = makeFlat(toTexture(nine), 10, 10, { opacity: 0.97 });
+  const nineFlat = makeFlat(toTexture(nine), 8.5, 8.5, { opacity: 0.97 });
   at(0.38);
-  nineFlat.position.set(tmp.x - 6.8, 4.6, tmp.z - 5);
+  nineFlat.position.set(tmp.x - 8.2, 4.6, tmp.z - 5);
   nineFlat.rotation.y = 0.55;
   group.add(nineFlat);
   ctx.rig.addPOI({ t: a + (b - a) * 0.36, span: 0.024, target: nineFlat.position.clone(), strength: 0.55 });
@@ -173,8 +173,8 @@ export const blurryface: ActBuilder = (ctx) => {
     roughCircle(c, 512, 330, 260, RED, 6, 3, 10);
     grain(c, 1024, 1600, '#777', 0.05);
     const fig = makeFlat(toTexture(sk), 9, 9, { opacity: 0.96 });
-    at(0.72);
-    fig.position.set(tmp.x + 6.8, 4.4, tmp.z - 3);
+    at(0.76);
+    fig.position.set(tmp.x + 7.6, 4.4, tmp.z - 6);
     fig.rotation.y = -0.5;
     group.add(fig);
     ctx.rig.addPOI({ t: a + (b - a) * 0.7, span: 0.022, target: fig.position.clone(), strength: 0.55 });
