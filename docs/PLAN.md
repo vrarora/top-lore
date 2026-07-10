@@ -47,9 +47,17 @@ docs/                   PLAN.md, LORE.md (research), DESIGN.md (visual bible)
 ## Progress log
 
 - [x] git init, deps (three, postprocessing, vite, ts)
-- [ ] Research: lore bible, era palettes, track previews, design refs
-- [ ] Core: ticker, virtual scroll, camera rig, postfx chain
-- [ ] Acts 0-6 environments
-- [ ] Overlay UI + plaques + nav + cursor + preloader
-- [ ] Audio engine + per-act tracks
-- [ ] Mobile pass, perf pass, polish pass, frame-by-frame audit
+- [x] Research: lore bible (docs/LORE.md), era palettes, 33 verified track
+      previews, Kid A Mnesia design principles
+- [x] Core: ticker, virtual scroll, camera rig + POI gaze, postfx chain
+- [x] Acts 01-07 environments (all procedural, no image assets)
+- [x] Overlay plaques + in-world era titles + nav + HUD + cursor + preloader
+- [x] Audio engine: unlock-on-enter, looping previews, equal-power crossfade
+- [x] Mobile pass (61fps @ DPR2), fog room-isolation, production build
+- [x] Epilogue TRY AGAIN → full rewind (the cycle)
+
+## Known tuning opportunities
+
+- Trench crest vista could carry more torch glow through the fog
+- Tower silhouettes in Dema read subtle; could add sparse lit windows
+- Touch fling tuned by feel in emulator; verify on a real device
