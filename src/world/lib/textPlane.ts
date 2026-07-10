@@ -14,6 +14,12 @@ export interface TextPlaneOptions {
    * available to canvas, so wide titles are scaled). */
   stretchX?: number;
   emissive?: boolean;
+  /** Strike-through line, Blurryface style. */
+  strike?: boolean;
+  /** Offset drop-shadow (SAI retro-ad style), e.g. { color, x, y }. */
+  shadow?: { color: string; x: number; y: number };
+  /** Random per-glyph vertical jitter in px (distressed look). */
+  jitter?: number;
 }
 
 /**
@@ -40,12 +46,26 @@ export function makeTextPlane(opts: TextPlaneOptions): THREE.Mesh {
   const ctx = canvas.getContext('2d')!;
   ctx.scale(stretch, 1);
   ctx.font = opts.font;
-  ctx.fillStyle = opts.color;
   ctx.textBaseline = 'alphabetic';
-  let x = pad;
-  for (const ch of opts.text) {
-    ctx.fillText(ch, x, pad + ascent);
-    x += probe.measureText(ch).width + ls;
+  const drawPass = (color: string, ox: number, oy: number) => {
+    ctx.fillStyle = color;
+    let x = pad + ox;
+    for (const ch of opts.text) {
+      const jy = opts.jitter ? (Math.random() - 0.5) * 2 * opts.jitter : 0;
+      ctx.fillText(ch, x, pad + ascent + oy + jy);
+      x += probe.measureText(ch).width + ls;
+    }
+  };
+  if (opts.shadow) drawPass(opts.shadow.color, opts.shadow.x, opts.shadow.y);
+  drawPass(opts.color, 0, 0);
+  if (opts.strike) {
+    ctx.strokeStyle = opts.color;
+    ctx.lineWidth = Math.max(height * 0.06, 6);
+    ctx.beginPath();
+    const yMid = pad + ascent - height * 0.32;
+    ctx.moveTo(pad - 18, yMid);
+    ctx.lineTo(pad + width + 18, yMid);
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
