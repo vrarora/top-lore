@@ -65,15 +65,19 @@ export class Preloader {
     this.status.textContent = label;
   }
 
-  /** Resolves with `muted` choice once the visitor enters. */
-  ready(): Promise<{ muted: boolean }> {
+  /**
+   * Resolves with `muted` choice once the visitor enters. `onGesture` runs
+   * synchronously inside the click itself — audio unlock and the haptic
+   * prime must happen there, not after the promise settles.
+   */
+  ready(onGesture?: () => void): Promise<{ muted: boolean }> {
     this.target = 1;
     this.status.textContent = 'BREACH LOCATED · EAST IS UP';
     this.enterBtn.classList.add('ready');
     this.muteLink.classList.add('ready');
     return new Promise((resolve) => {
-      this.enterBtn.addEventListener('click', () => resolve({ muted: false }), { once: true });
-      this.muteLink.addEventListener('click', () => resolve({ muted: true }), { once: true });
+      this.enterBtn.addEventListener('click', () => { onGesture?.(); resolve({ muted: false }); }, { once: true });
+      this.muteLink.addEventListener('click', () => { onGesture?.(); resolve({ muted: true }); }, { once: true });
     });
   }
 

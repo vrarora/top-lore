@@ -2,12 +2,19 @@
  * Haptic cues for the walk. Touch devices only; desktop is a silent no-op.
  *
  * Two drivers:
- *  - navigator.vibrate (Android Chrome), which honors full on/off patterns.
- *  - the iOS Safari 17.4+ native switch control, which emits one light
- *    system tick per toggle; patterns are approximated as spaced ticks.
+ *  - navigator.vibrate (Android Chrome). Requires sticky user activation
+ *    (granted by the ENTER tap) and segments of ~20ms or longer — most
+ *    vibration motors cannot articulate less, which reads as "no haptics".
+ *  - iOS Safari 17.4+: no vibrate API at all. Toggling a native switch
+ *    control emits one light system tick; we click a label wrapping a hidden
+ *    switch and approximate patterns as spaced ticks. Apple has tightened
+ *    this loophole across releases, so it is best-effort by nature.
  *
  * Every cue is a named beat of the story, not decoration. SAI deliberately
  * has none: the propaganda era is numb by design.
+ *
+ * Debug on device: `window.__eiu.haptics.test()` fires every pattern in
+ * sequence and reports the active driver.
  */
 
 export type HapticCueName =
@@ -23,16 +30,16 @@ export type HapticCueName =
   | 'release'; // the breach opens; let go
 
 const PATTERNS: Record<HapticCueName, number[]> = {
-  enter: [16],
-  turn: [12],
-  heartbeat: [24, 110, 42],
-  ignition: [10, 40, 18],
-  crest: [10, 60, 34],
-  torch: [8],
-  knock: [26, 90, 26],
-  snap: [44, 70, 16],
-  seizing: [10, 34, 14, 34, 20, 34, 28, 34, 38],
-  release: [8, 240, 8],
+  enter: [35],
+  turn: [24],
+  heartbeat: [40, 110, 62], // lub… dub
+  ignition: [22, 55, 48],
+  crest: [28, 75, 58],
+  torch: [24],
+  knock: [45, 95, 45],
+  snap: [72, 70, 32],
+  seizing: [22, 45, 28, 45, 36, 45, 48, 45, 70],
+  release: [22, 260, 22],
 };
 
 export interface JourneyCue {
@@ -61,27 +68,48 @@ export const JOURNEY_CUES: JourneyCue[] = [
 export class Haptics {
   private enabled: boolean;
   private canVibrate: boolean;
-  private switchEl: HTMLInputElement | null = null;
+  private switchLabel: HTMLLabelElement | null = null;
   private lastFired = new Map<HapticCueName, number>();
   private lastProgress = 0;
+  /** Which driver is live: 'vibrate' | 'switch' | 'none' (for debugging). */
+  readonly driver: 'vibrate' | 'switch' | 'none';
 
   constructor(isTouch: boolean) {
     this.enabled = isTouch && typeof window !== 'undefined';
     this.canVibrate = this.enabled && 'vibrate' in navigator;
     if (this.enabled && !this.canVibrate) {
-      // iOS: a hidden native switch; toggling it emits a system haptic tick
+      // iOS: a hidden native switch wrapped in a label; clicking the label
+      // toggles the switch, which emits a system haptic tick (Safari 17.4+)
       try {
+        const label = document.createElement('label');
+        label.setAttribute('aria-hidden', 'true');
+        label.style.cssText = 'position:fixed;left:-120px;top:-120px;width:1px;height:1px;overflow:hidden;opacity:0;';
         const el = document.createElement('input');
         el.type = 'checkbox';
         el.setAttribute('switch', '');
         el.tabIndex = -1;
-        el.setAttribute('aria-hidden', 'true');
-        el.style.cssText = 'position:fixed;left:-120px;top:-120px;width:1px;height:1px;opacity:0;pointer-events:none;';
-        document.body.appendChild(el);
-        this.switchEl = el;
+        label.appendChild(el);
+        document.body.appendChild(label);
+        this.switchLabel = label;
       } catch {
-        this.switchEl = null;
+        this.switchLabel = null;
       }
+    }
+    this.driver = !this.enabled ? 'none' : this.canVibrate ? 'vibrate' : this.switchLabel ? 'switch' : 'none';
+  }
+
+  /**
+   * Call synchronously inside the first real tap (ENTER). Android requires
+   * sticky user activation before vibrate calls are honored; firing the first
+   * pulse inside the gesture guarantees the score is armed.
+   */
+  prime(): void {
+    if (!this.enabled) return;
+    if (this.canVibrate) {
+      try { navigator.vibrate(PATTERNS.enter); } catch { /* not critical */ }
+      this.lastFired.set('enter', performance.now());
+    } else {
+      this.cue('enter');
     }
   }
 
@@ -109,16 +137,26 @@ export class Haptics {
     }
   }
 
+  /** On-device debug: report the driver and run every pattern in sequence. */
+  test(): string {
+    let t = 0;
+    for (const name of Object.keys(PATTERNS) as HapticCueName[]) {
+      window.setTimeout(() => this.play(PATTERNS[name]), t);
+      t += PATTERNS[name].reduce((s, v) => s + v, 0) + 700;
+    }
+    return `haptics driver: ${this.driver}`;
+  }
+
   private play(pattern: number[]): void {
     if (this.canVibrate) {
       try { navigator.vibrate(pattern); } catch { /* not critical */ }
       return;
     }
-    if (!this.switchEl) return;
+    if (!this.switchLabel) return;
     // approximate: one tick at the start of each "on" segment
     let t = 0;
     for (let i = 0; i < pattern.length; i += 2) {
-      window.setTimeout(() => { try { this.switchEl!.click(); } catch { /* ignore */ } }, t);
+      window.setTimeout(() => { try { this.switchLabel!.click(); } catch { /* ignore */ } }, t);
       t += pattern[i] + (pattern[i + 1] ?? 0);
     }
   }

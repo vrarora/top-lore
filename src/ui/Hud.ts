@@ -1,4 +1,3 @@
-import { ACTS } from '../data/acts';
 import { TRACKS } from '../data/tracks';
 
 /** Top chrome: wordmark + sound toggle; bottom-left: the era's track credit. */
@@ -7,7 +6,7 @@ export class Hud {
   private toggle: HTMLButtonElement;
   private credit: HTMLElement;
   private hint: HTMLElement;
-  private lastAct = -1;
+  private lastTrack = '';
   private hintDismissed = false;
 
   constructor(onToggleMute: (muted: boolean) => void, startMuted: boolean) {
@@ -47,11 +46,11 @@ export class Hud {
     this.hint.classList.remove('visible');
   }
 
-  update(actIndex: number): void {
-    if (actIndex === this.lastAct) return;
-    this.lastAct = actIndex;
-    const act = ACTS[actIndex];
-    const track = TRACKS[act.track];
+  /** The credit follows the score, not the act: it names whatever is sounding. */
+  update(trackKey: string): void {
+    if (trackKey === this.lastTrack) return;
+    this.lastTrack = trackKey;
+    const track = TRACKS[trackKey];
     if (!track) return;
     this.credit.classList.remove('visible');
     window.setTimeout(() => {

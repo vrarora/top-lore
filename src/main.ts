@@ -14,7 +14,7 @@ import { Overlay } from './ui/Overlay';
 import { Hud } from './ui/Hud';
 import { Nav } from './ui/Nav';
 import { Cursor } from './ui/Cursor';
-import { ACTS } from './data/acts';
+import { SCORE, trackAt, scoreIndexAt } from './data/score';
 import { vessel } from './world/acts/vessel';
 import { blurryface } from './world/acts/blurryface';
 import { dema } from './world/acts/dema';
@@ -40,7 +40,8 @@ async function boot(): Promise<void> {
   await experience.precompile();
 
   const audio = new AudioEngine();
-  const scroll = new VirtualScroll(document.body, 30000);
+  // long enough that every song in the score gets a real listen at walking pace
+  const scroll = new VirtualScroll(document.body, 36000);
   const haptics = new Haptics(quality.isTouch);
 
   const hud = new Hud((muted) => {
@@ -61,18 +62,20 @@ async function boot(): Promise<void> {
   // one warm-up frame behind the preloader so the first visible frame is real
   experience.update(0, 1 / 60, 0, 0);
 
-  const { muted } = await preloader.ready();
-  audio.unlock(); // synchronous, inside the click gesture
-  haptics.cue('enter'); // the file opens under your thumb
+  const { muted } = await preloader.ready(() => {
+    audio.unlock(); // synchronous, inside the click gesture (iOS requirement)
+    haptics.prime(); // the file opens under your thumb; arms Android vibration
+  });
   audio.setMuted(muted);
   if (muted) document.getElementById('audio-toggle')!.setAttribute('aria-pressed', 'true');
-  audio.prefetchAll();
+  audio.prefetch(SCORE.slice(0, 3).map((c) => c.track));
 
   preloader.hide();
   hud.reveal();
   scroll.enabled = true;
 
   let hintDismissed = false;
+  let lastCueIdx = -1;
 
   const ticker = new Ticker();
   ticker.add((dt, t) => {
@@ -82,11 +85,23 @@ async function boot(): Promise<void> {
 
     const actIndex = experience.atmosphere.actIndex;
     overlay.update(p);
-    hud.update(actIndex);
     nav.update(actIndex);
     cursor.update(dt);
     haptics.update(p);
-    audio.setEra(ACTS[actIndex].track);
+
+    // the score: crossfade to the beat's track, keep the neighbours decoded
+    const trackKey = trackAt(p);
+    audio.setTrack(trackKey);
+    hud.update(trackKey);
+    const cueIdx = scoreIndexAt(p);
+    if (cueIdx !== lastCueIdx) {
+      lastCueIdx = cueIdx;
+      audio.prefetch(
+        [cueIdx, cueIdx + 1, cueIdx - 1]
+          .filter((i) => i >= 0 && i < SCORE.length)
+          .map((i) => SCORE[i].track),
+      );
+    }
 
     if (!hintDismissed && p > 0.004) {
       hintDismissed = true;
@@ -98,7 +113,7 @@ async function boot(): Promise<void> {
   addEventListener('resize', () => experience.resize());
 
   // @ts-expect-error debug handle
-  window.__eiu = { experience, scroll, ticker, audio };
+  window.__eiu = { experience, scroll, ticker, audio, haptics };
 }
 
 void boot();

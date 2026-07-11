@@ -1,9 +1,13 @@
 import { TRACKS } from '../data/tracks';
 
 /**
- * Era soundtrack: one looping 30s preview per act, equal-power crossfaded as
- * the act changes, over a faint procedural wind bed. Unlocks synchronously
- * inside the Enter gesture (iOS requirement).
+ * The walk's soundtrack: looping 30s previews, equal-power crossfaded as the
+ * score turns, over a faint procedural wind bed. Unlocks synchronously inside
+ * the Enter gesture (iOS requirement).
+ *
+ * Decoded previews are ~10 MB of PCM each, so with a 16-track score we keep
+ * a small window of decoded buffers (current + lookahead) and evict the rest;
+ * re-entry re-decodes from the HTTP cache.
  */
 
 /** Loops a buffer with an internal equal-power self-crossfade (previews end abruptly). */
@@ -48,13 +52,17 @@ class LoopingTrack {
   }
 }
 
+/** How many decoded buffers to keep around (current + neighbours). */
+const BUFFER_BUDGET = 5;
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private buffers = new Map<string, AudioBuffer>();
+  private lastNeeded = new Map<string, number>();
+  private pending = new Map<string, Promise<AudioBuffer | null>>();
   private tracks = new Map<string, LoopingTrack>();
   private currentKey: string | null = null;
-  private loading = new Set<string>();
   muted = false;
   unlocked = false;
 
@@ -95,47 +103,70 @@ export class AudioEngine {
     src.start();
   }
 
-  private async load(key: string): Promise<AudioBuffer | null> {
-    if (this.buffers.has(key)) return this.buffers.get(key)!;
-    if (this.loading.has(key) || !this.ctx) return null;
-    this.loading.add(key);
-    try {
-      const def = TRACKS[key];
-      const res = await fetch(def.previewUrl);
-      if (!res.ok) throw new Error(`preview fetch ${res.status}`);
-      const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
-      this.buffers.set(key, buf);
-      return buf;
-    } catch (err) {
-      console.warn(`[audio] failed to load "${key}"`, err);
-      return null;
-    } finally {
-      this.loading.delete(key);
+  private load(key: string): Promise<AudioBuffer | null> {
+    if (this.buffers.has(key)) return Promise.resolve(this.buffers.get(key)!);
+    const inFlight = this.pending.get(key);
+    if (inFlight) return inFlight;
+    if (!this.ctx) return Promise.resolve(null);
+    const p = (async (): Promise<AudioBuffer | null> => {
+      try {
+        const def = TRACKS[key];
+        const res = await fetch(def.previewUrl);
+        if (!res.ok) throw new Error(`preview fetch ${res.status}`);
+        const buf = await this.ctx!.decodeAudioData(await res.arrayBuffer());
+        this.buffers.set(key, buf);
+        return buf;
+      } catch (err) {
+        console.warn(`[audio] failed to load "${key}"`, err);
+        return null;
+      } finally {
+        this.pending.delete(key);
+      }
+    })();
+    this.pending.set(key, p);
+    return p;
+  }
+
+  /**
+   * Warm the given keys (current position + lookahead), and evict decoded
+   * buffers that fall outside the budget so mobile memory stays flat.
+   */
+  prefetch(keys: string[]): void {
+    if (!this.ctx) return;
+    const now = performance.now();
+    for (const key of keys) {
+      this.lastNeeded.set(key, now);
+      void this.load(key);
+    }
+    if (this.buffers.size > BUFFER_BUDGET) {
+      const evictable = [...this.buffers.keys()]
+        .filter((k) => k !== this.currentKey && !keys.includes(k))
+        .sort((x, y) => (this.lastNeeded.get(x) ?? 0) - (this.lastNeeded.get(y) ?? 0));
+      while (this.buffers.size > BUFFER_BUDGET && evictable.length) {
+        this.buffers.delete(evictable.shift()!);
+      }
     }
   }
 
-  /** Preload everything quietly in the background. */
-  prefetchAll(): void {
-    if (!this.ctx) return;
-    for (const key of Object.keys(TRACKS)) void this.load(key);
-  }
-
-  /** Crossfade to the act's track. Safe to call every frame. */
-  setEra(key: string): void {
+  /** Crossfade to a track. Safe to call every frame. */
+  setTrack(key: string): void {
     if (!this.ctx || !this.unlocked || key === this.currentKey) return;
     this.currentKey = key;
+    this.lastNeeded.set(key, performance.now());
     void this.play(key);
   }
 
   private async play(key: string): Promise<void> {
     const buffer = await this.load(key);
-    // the era may have changed while decoding
+    // the score may have moved on while decoding
     if (this.currentKey !== key || !buffer || !this.ctx || !this.master) return;
     if (!this.tracks.has(key)) {
       this.tracks.set(key, new LoopingTrack(this.ctx, buffer, this.master));
     }
+    // slow, equal-power-ish handover: the incoming song surfaces through the
+    // outgoing one instead of cutting across it
     for (const [k, t] of this.tracks) {
-      t.setLevel(k === key ? 0.85 : 0, k === key ? 0.7 : 0.5);
+      t.setLevel(k === key ? 0.85 : 0, k === key ? 1.1 : 0.9);
     }
     // retire fully-faded tracks after the fade completes
     window.setTimeout(() => {
@@ -145,7 +176,7 @@ export class AudioEngine {
           this.tracks.delete(k);
         }
       }
-    }, 4000);
+    }, 7000);
   }
 
   setMuted(muted: boolean): void {
