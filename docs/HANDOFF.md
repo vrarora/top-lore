@@ -6,7 +6,9 @@ keep the quality bar high. Read it fully before touching code. Then read
 `docs/LORE.md` and skim `src/data/acts.ts` + `src/world/Experience.ts` — those
 three files hold most of the mental model.
 
-Last updated: 2026-07-10. Working tree clean at commit `1d03c0d`.
+Last updated: 2026-07-11, after the anti-slop overhaul (§11) and shipping
+(§12). Repo: https://github.com/vrarora/top-lore. **Live in production on
+Vercel** (deployed manually by the user).
 
 ---
 
@@ -70,11 +72,14 @@ npx tsc --noEmit     # typecheck — MUST stay clean (strict mode, noUnusedLocal
 ```
 
 ### Preview environment quirk (IMPORTANT)
-The Claude Code browser-preview tool reads `.claude/launch.json` from the
-**Experiments root** (`~/Experiments/.claude/launch.json`), NOT from this repo.
-There is already a `"dev"` config there with `autoPort: true` pointing at
-`--prefix /Users/vrarora/Experiments/top-lore`. If preview won't start, check
-that file. Do not hardcode port 5173 (it's used by another project, `atmos`).
+The browser-preview tool reads `.claude/launch.json`. Depending on the session
+root it may resolve the repo-local one (`.claude/launch.json`, added 2026-07-11,
+`"dev"` on port 5199) or the Experiments-root one
+(`~/Experiments/.claude/launch.json`). If preview won't start with a
+port-in-use error, a stale `node` dev server is usually still holding 5199:
+kill it, or set `"autoPort": true` in the repo-local launch.json (Vite falls
+back to a free port on its own). Do not hardcode port 5173 (it's used by
+another project, `atmos`).
 
 ### Verification workflow (how the previous agent audited every act)
 1. `preview_start` the `dev` config (or `{url}` for the running localhost).
@@ -394,3 +399,51 @@ regress it:
   backward after a teleport). Browser-preview RAF throttles when the pane is
   idle; UI class toggles/transitions can look stale in screenshots when they
   are fine live.
+
+### How the overhaul was verified (repeat this method for future passes)
+Every act was audited frame-by-frame: snap the scroll to ~20 positions
+covering all seven acts, boundaries, preloader and epilogue; screenshot at
+desktop width AND at 390x844 mobile; write the critique BEFORE touching code;
+fix; re-screenshot the same positions. Bugs caught this way that pure code
+review missed: an undeclared `uFarEdge` uniform silently killing the whole
+transparent render pass (one broken ShaderMaterial aborts every transparent
+object drawn after it — if a room goes mysteriously black, check the console
+for shader compile errors FIRST); Breach's eye sprites rendering at
+imperceptible luminance (alpha x blink x fog x vignette x tonemap compound —
+verify additive elements against the final graded frame, not in isolation);
+and a debris tetrahedron parking in front of the lens at the dawn.
+
+### Commit trail of the overhaul (all on `main`)
+- `410a7ca` anti-slop pass 1: glow clamps, grain rework, Dema rebuild,
+  Trench terrain/torches, Vessel drum kit, Blurryface staging
+- `30a414f` em-dash sweep + haptics score + Clancy/Breach staging fixes
+- `ab8e5b7` Breach finale: eyes, canyon strips, debris cap, epilogue hover
+- `b74d97f` Trench polish: terrain palette lift, grounded tapes, cleaner haze
+- `b1e5a95` docs: §11 handoff section
+
+---
+
+## 12. Shipping status (2026-07-11)
+
+- **GitHub**: full history pushed to https://github.com/vrarora/top-lore
+  (`main`, remote `origin`). Keep pushing to `main`; no branch protection
+  conventions were established.
+- **Vercel**: **the site is LIVE in production on Vercel.** The user deployed
+  it manually (no `vercel.json` or CI config exists in the repo — deployment
+  is via Vercel's dashboard/CLI connected to the GitHub repo). Implications
+  for you, the next agent:
+  - Pushes to `main` will trigger production deploys if the user connected
+    the repo with default Vercel settings. Treat `main` as production: keep
+    `npx tsc --noEmit` green and screenshot-verify before pushing.
+  - The build is plain static Vite output (`npm run build` → `dist/`), no
+    server code, no env vars. Nothing special to configure.
+  - iTunes preview URLs are fetched client-side from Apple's CDN; if audio
+    ever dies in production, see §9.5 (collectionId re-resolve fallback).
+- **Verification state at ship**: tsc clean, production build clean (~180 KB
+  gzip JS), all seven acts + preloader + epilogue screenshot-verified at
+  desktop and 390x844 mobile after the overhaul.
+- **Known follow-up worth doing on a real phone**: the haptics score
+  (`src/core/Haptics.ts`) and touch-fling feel were verified in code and
+  emulator only. Android gives full vibration patterns; iOS 17.4+ gives
+  single system ticks via the hidden-switch fallback. Ten minutes with a
+  physical device would confirm the cue intensities feel right.
