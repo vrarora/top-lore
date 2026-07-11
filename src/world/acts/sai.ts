@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ActBuilder } from './Act';
-import { makeGlowTexture, randRange } from '../lib/sketch';
+import { makeSketch, roughStroke, roughCircle, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
 import { makeTextPlane } from '../lib/textPlane';
 import { Drift } from '../lib/particles';
 import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
@@ -57,7 +57,7 @@ const screenFrag = /* glsl */ `
     col *= 0.85 + 0.15 * hash(uv * 300.0 + t);
     // vignette of the tube
     vec2 d = uv - 0.5;
-    col *= 1.0 - dot(d, d) * 0.9;
+    col *= 1.0 - dot(d, d) * 0.55;
     col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vDepth));
     gl_FragColor = vec4(col, 1.0);
   }
@@ -147,10 +147,80 @@ export const sai: ActBuilder = (ctx) => {
     },
   });
   const dragon = new THREE.Mesh(dragonGeo, dragonMat);
-  at(0.45);
-  dragon.position.set(tmp.x - 15, 11.5, tmp.z + 10);
-  dragon.rotation.y = 0.12;
+  // crosses the walk overhead: head sweeps in from the left mid-act,
+  // the body arcs back over the path
+  at(0.52);
+  dragon.position.set(tmp.x - 6, 10.2, tmp.z - 12);
+  dragon.rotation.y = -0.5;
   group.add(dragon);
+
+  // the head — drawn, with an eye, horns and whiskers; Trash has a face
+  {
+    const sk = makeSketch(512);
+    const c = sk.ctx;
+    const line = '#2e6b74';
+    // skull + snout profile, mouth slightly open
+    roughStroke(c, [
+      [150, 320], [140, 250], [170, 190], [240, 150], [330, 150], [400, 190],
+      [452, 235], [470, 260], [420, 272], [458, 300], [420, 330], [340, 360], [230, 368], [150, 320],
+    ], line, 8, 4, 4);
+    // fill wash
+    c.globalAlpha = 0.55;
+    c.fillStyle = TEAL;
+    c.beginPath();
+    c.moveTo(150, 320);
+    c.bezierCurveTo(130, 220, 220, 140, 330, 152);
+    c.bezierCurveTo(410, 165, 465, 250, 455, 300);
+    c.bezierCurveTo(400, 350, 240, 380, 150, 320);
+    c.fill();
+    c.globalAlpha = 1;
+    // eye
+    roughCircle(c, 300, 232, 26, line, 5, 3, 2);
+    c.fillStyle = '#1d3f45';
+    c.beginPath();
+    c.arc(306, 236, 11, 0, Math.PI * 2);
+    c.fill();
+    // back-swept horns
+    roughStroke(c, [[240, 158], [200, 90], [166, 52]], line, 7, 3, 3);
+    roughStroke(c, [[300, 152], [280, 76], [258, 40]], line, 7, 3, 3);
+    // whisker curls
+    roughStroke(c, [[452, 250], [500, 238], [488, 214]], line, 4, 2, 3);
+    roughStroke(c, [[440, 300], [498, 306], [486, 330]], line, 4, 2, 3);
+    // cream belly line under the jaw
+    roughStroke(c, [[170, 330], [280, 356], [380, 344]], CREAM, 6, 2, 3);
+    // crossed planes so the face reads from any angle of the crossing
+    const head = makeFlat(toTexture(sk), 2.6, 2.6, { opacity: 0.98 });
+    head.rotation.y = Math.PI / 2;
+    const head2 = head.clone();
+    head2.rotation.y = Math.PI / 2 + 0.9;
+    head.add(head2);
+    dragon.add(head);
+    dragon.userData.head = head;
+  }
+
+  // dorsal fins along the spine, riding the same swim wave
+  const fins: THREE.Mesh[] = [];
+  {
+    const sk = makeSketch(256);
+    const c = sk.ctx;
+    roughStroke(c, [[40, 220], [128, 30], [216, 220]], '#2e6b74', 9, 3, 3);
+    c.globalAlpha = 0.8;
+    c.fillStyle = TEAL;
+    c.beginPath();
+    c.moveTo(48, 214);
+    c.lineTo(128, 40);
+    c.lineTo(208, 214);
+    c.closePath();
+    c.fill();
+    c.globalAlpha = 1;
+    const finTex = toTexture(sk);
+    for (let i = 0; i < 5; i++) {
+      const fin = makeFlat(finTex, 1.1 - i * 0.12, 1.1 - i * 0.12, { opacity: 0.95 });
+      fin.rotation.y = Math.PI / 2;
+      dragon.add(fin);
+      fins.push(fin);
+    }
+  }
 
   // yellow flame at the mouth
   const flame = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -161,19 +231,19 @@ export const sai: ActBuilder = (ctx) => {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   }));
-  flame.scale.setScalar(2.6);
+  flame.scale.setScalar(2.2);
   group.add(flame);
 
-  ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: dragon.position.clone().add(new THREE.Vector3(2, -2.5, -8)), strength: 0.35 });
+  ctx.rig.addPOI({ t: a + (b - a) * 0.5, span: 0.03, target: dragon.position.clone().add(new THREE.Vector3(1.5, -1.5, 1)), strength: 0.4 });
 
-  // ---- floating televisions ------------------------------------------------------
+  // ---- the broadcast wall ------------------------------------------------------
+  // Five televisions hang as a floating bank facing the walk at the
+  // propaganda beat; two more drift deeper in the room.
   const tvBody = new THREE.MeshStandardMaterial({ color: '#efe3d0', roughness: 0.55 });
   const screenMats: THREE.ShaderMaterial[] = [];
   const tvs: THREE.Group[] = [];
-  const TV_COUNT = 7;
-  for (let i = 0; i < TV_COUNT; i++) {
+  const makeTv = (w: number): THREE.Group => {
     const tv = new THREE.Group();
-    const w = randRange(1.6, 2.6);
     const h = w * 0.78;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.7), tvBody);
     tv.add(body);
@@ -186,13 +256,38 @@ export const sai: ActBuilder = (ctx) => {
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.82, h * 0.74), mat);
     screen.position.z = w * 0.36;
     tv.add(screen);
-    at(0.24 + (i / TV_COUNT) * 0.68);
-    const side = i % 2 === 0 ? -1 : 1;
-    tv.position.set(tmp.x + side * randRange(4, 8.5), randRange(1.6, 5.4), tmp.z + randRange(-3, 3));
-    tv.rotation.set(randRange(-0.12, 0.12), side * -0.7 + randRange(-0.25, 0.25), randRange(-0.08, 0.08));
     (tv as unknown as { userData: { phase: number } }).userData.phase = Math.random() * Math.PI * 2;
     tvs.push(tv);
     group.add(tv);
+    return tv;
+  };
+  {
+    // the bank: a loose 3-over-2 arc, right of the walk, angled to face it
+    at(0.3);
+    const cx = tmp.x + 3.9;
+    const cz = tmp.z - 10.5;
+    const slots: [number, number, number, number][] = [
+      // [dx, y, dz, size]
+      [-1.2, 4.6, -0.4, 1.9],
+      [1.15, 4.9, 0.3, 2.2],
+      [3.3, 4.3, 1.2, 1.7],
+      [-0.1, 2.4, 0.1, 2.4],
+      [2.5, 2.1, 0.9, 1.9],
+    ];
+    for (const [dx, y, dz, size] of slots) {
+      const tv = makeTv(size);
+      tv.position.set(cx + dx, y, cz + dz);
+      tv.rotation.set(randRange(-0.06, 0.06), -0.62 + randRange(-0.08, 0.08), randRange(-0.05, 0.05));
+    }
+    ctx.rig.addPOI({ t: a + (b - a) * 0.26, span: 0.026, target: new THREE.Vector3(cx + 0.8, 3.6, cz + 0.3), strength: 0.5 });
+    // two strays deeper in
+    for (let i = 0; i < 2; i++) {
+      const tv = makeTv(randRange(1.6, 2.1));
+      at(0.62 + i * 0.22);
+      const side = i % 2 === 0 ? -1 : 1;
+      tv.position.set(tmp.x + side * randRange(4.5, 6.5), randRange(1.8, 5), tmp.z + randRange(-3, 3));
+      tv.rotation.set(randRange(-0.1, 0.1), side * -0.6 + randRange(-0.2, 0.2), randRange(-0.06, 0.06));
+    }
   }
 
   // ---- GOOD DAY DEMA billboard ------------------------------------------------------
@@ -205,8 +300,8 @@ export const sai: ActBuilder = (ctx) => {
     opacity: 0.98,
   });
   at(0.3);
-  billboard.position.set(tmp.x + 5.5, 6.8, tmp.z - 4);
-  billboard.rotation.set(0, -0.5, -0.06);
+  billboard.position.set(tmp.x - 5.2, 6.9, tmp.z - 6);
+  billboard.rotation.set(0, 0.42, -0.05);
   group.add(billboard);
   const subtitle = makeTextPlane({
     text: 'A PRODUCTION OF DMA ORG',
@@ -216,26 +311,36 @@ export const sai: ActBuilder = (ctx) => {
     letterSpacing: 14,
     opacity: 0.8,
   });
-  subtitle.position.copy(billboard.position).add(new THREE.Vector3(-0.2, -1.15, 0));
+  subtitle.position.copy(billboard.position).add(new THREE.Vector3(0.2, -1.15, 0));
   subtitle.rotation.copy(billboard.rotation);
   group.add(subtitle);
 
   // ---- balloons -----------------------------------------------------------------------
   const balloonGeo = new THREE.SphereGeometry(0.42, 20, 16);
   const balloonMats = [
-    new THREE.MeshStandardMaterial({ color: PINK, roughness: 0.18, metalness: 0.1 }),
-    new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.18, metalness: 0.1 }),
-    new THREE.MeshStandardMaterial({ color: '#f0d800', roughness: 0.18, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({ color: PINK, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: '#f0d800', roughness: 0.55 }),
   ];
   const balloons: THREE.Mesh[] = [];
-  for (let i = 0; i < (ctx.quality.isTouch ? 12 : 20); i++) {
+  const stringPts: number[] = [];
+  for (let i = 0; i < (ctx.quality.isTouch ? 10 : 16); i++) {
     const m = new THREE.Mesh(balloonGeo, balloonMats[i % 3]);
     at(randRange(0.1, 0.95));
-    m.position.set(tmp.x + randRange(-9, 9), randRange(1, 6.5), tmp.z + randRange(-4, 4));
-    m.scale.setScalar(randRange(0.7, 1.4));
+    const bSide = Math.random() > 0.5 ? 1 : -1;
+    m.position.set(tmp.x + bSide * randRange(2.5, 8), randRange(1.4, 6.2), tmp.z + randRange(-4, 4));
+    m.scale.setScalar(randRange(0.7, 1.3));
     (m as unknown as { userData: { phase: number } }).userData.phase = Math.random() * Math.PI * 2;
     balloons.push(m);
     group.add(m);
+    // a trailing string sells "balloon" instead of "sphere primitive"
+    const r = 0.42 * m.scale.x;
+    stringPts.push(m.position.x, m.position.y - r, m.position.z, m.position.x + randRange(-0.3, 0.3), m.position.y - r - randRange(1.6, 2.4), m.position.z + randRange(-0.2, 0.2));
+  }
+  {
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stringPts), 3));
+    group.add(new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({ color: '#a08c92', transparent: true, opacity: 0.55 })));
   }
 
   // ---- confetti --------------------------------------------------------------------------
@@ -246,13 +351,18 @@ export const sai: ActBuilder = (ctx) => {
     center: new THREE.Vector3(tmp.x, 4.5, tmp.z),
     color: PINK,
     color2: TEAL,
-    size: [0.5, 1.2],
+    size: [0.5, 1.1],
     velocity: new THREE.Vector3(0.2, -0.32, 0.06),
     wander: 1.3,
     opacity: 0.85,
+    maxPx: 14,
   });
   group.add(confetti.points);
 
+  // swim wave used by the tube shader — mirrored here so the head and fins
+  // ride the same water
+  const swimX = (z: number, t: number) => Math.sin(z * 0.32 + t * 1.4) * 0.9;
+  const swimY = (z: number, t: number) => Math.cos(z * 0.32 * 0.7 + t * 1.1) * 0.55;
   const headPos = new THREE.Vector3();
   return {
     group,
@@ -262,19 +372,31 @@ export const sai: ActBuilder = (ctx) => {
       for (const m of screenMats) m.uniforms.uTime.value = elapsed;
       syncFog(ctx.scene, [dragonMat, ...screenMats]);
       // dragon drifts as a whole
-      dragon.position.y = 11.5 + Math.sin(elapsed * 0.5) * 0.5;
-      dragon.rotation.y = 0.12 + Math.sin(elapsed * 0.22) * 0.16;
-      // flame follows the head (z=0 end of the tube, swim offset applied)
-      headPos.set(Math.sin(elapsed * 1.4) * 0.9, Math.cos(elapsed * 1.1) * 0.55, 0.9);
+      dragon.position.y = 8.6 + Math.sin(elapsed * 0.5) * 0.5;
+      dragon.rotation.y = -0.38 + Math.sin(elapsed * 0.22) * 0.14;
+      // the head rides the wave at the front of the tube
+      const head = dragon.userData.head as THREE.Mesh;
+      head.position.set(swimX(0.35, elapsed), swimY(0.35, elapsed) + 0.15, 0.35);
+      head.rotation.z = Math.sin(elapsed * 1.1) * 0.09;
+      // fins along the spine
+      for (let i = 0; i < fins.length; i++) {
+        const zi = -(3 + i * 3.6);
+        const along = -zi / 27;
+        const radius = 0.35 + Math.sin(Math.min(along, 1) * Math.PI) * 0.65;
+        fins[i].position.set(swimX(zi, elapsed), swimY(zi, elapsed) + radius + 0.38, zi);
+        fins[i].rotation.z = Math.cos(zi * 0.32 + elapsed * 1.4) * 0.22;
+      }
+      // flame puffs ahead of the snout
+      headPos.set(swimX(1.7, elapsed), swimY(1.7, elapsed) - 0.1, 1.7);
       dragon.localToWorld(headPos);
       flame.position.copy(headPos);
       const flick = 0.75 + Math.sin(elapsed * 7.3) * 0.2;
-      flame.material.opacity = 0.55 * flick;
+      flame.material.opacity = 0.5 * flick;
       // tvs bob
       for (const tv of tvs) {
         const phase = (tv.userData as { phase: number }).phase;
         tv.position.y += Math.sin(elapsed * 0.7 + phase) * 0.0022;
-        tv.rotation.z = Math.sin(elapsed * 0.4 + phase) * 0.05;
+        tv.rotation.z = Math.sin(elapsed * 0.4 + phase) * 0.04;
       }
       for (const bl of balloons) {
         const phase = (bl.userData as { phase: number }).phase;

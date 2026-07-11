@@ -42,7 +42,7 @@ export class Overlay {
         <div class="epilogue-line">${EPILOGUE.line}</div>
         <button class="epilogue-btn" type="button">${EPILOGUE.action}</button>
         <div class="epilogue-credit">
-          A FAN-MADE ARCHIVE — LORE BY TWENTY ONE PILOTS / DMAORG.INFO<br/>
+          A FAN-MADE ARCHIVE · LORE BY TWENTY ONE PILOTS / DMAORG.INFO<br/>
           30-SECOND PREVIEWS COURTESY OF THE ITUNES SEARCH API
         </div>
       </div>

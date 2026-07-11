@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
-import { Drift } from '../lib/particles';
+import { Drift, GlowPoints } from '../lib/particles';
 
 const RED = '#e03830';
 
@@ -27,6 +27,7 @@ const waterFrag = /* glsl */ `
   uniform float uFogNear;
   uniform float uFogFar;
   uniform float uNearEdge;
+  uniform float uFarEdge;
   varying vec3 vWorld;
   varying vec3 vView;
 
@@ -47,19 +48,24 @@ const waterFrag = /* glsl */ `
     vec2 p = vWorld.xz * vec2(0.55, 0.16);
     float n = noise(p + vec2(uTime * 0.05, uTime * 0.045))
             + noise(p * 3.1 - vec2(uTime * 0.08, 0.0)) * 0.5;
-    vec3 col = uDeep * (0.7 + n * 0.35);
-    // sparse moving glints
-    float g = noise(vWorld.xz * vec2(2.4, 1.1) + vec2(uTime * 0.4, -uTime * 0.25));
-    float glint = smoothstep(0.88, 0.985, g) * (0.3 + 0.7 * sin(uTime * 2.0 + g * 40.0));
-    col += uGlint * glint * 0.25;
-    // the city's red reflection lane — narrow and distant
+    // squared response: dark troughs, readable crests. The response is
+    // gentler near the camera so close water reads as night sea, not gloss.
+    float depthN = smoothstep(6.0, 46.0, length(vView));
+    vec3 col = uDeep * mix(0.5 + n * 0.35, 0.32 + n * n * 0.75, depthN);
+    // sparse moving glints, finer and farther out
+    float g = noise(vWorld.xz * vec2(3.2, 1.5) + vec2(uTime * 0.4, -uTime * 0.25));
+    float glint = smoothstep(0.9, 0.985, g) * (0.3 + 0.7 * sin(uTime * 2.0 + g * 40.0));
+    col += uGlint * glint * (0.12 + 0.25 * depthN);
+    // the city's red reflection lane, rippling toward the horizon
     vec2 toCity = uCityPos.xz - vWorld.xz;
-    float lane = exp(-abs(toCity.x) * 0.28) * smoothstep(70.0, 8.0, abs(toCity.y));
-    col += uCityGlow * lane * (0.1 + 0.06 * n);
+    float lane = exp(-abs(toCity.x) * 0.16) * smoothstep(85.0, 6.0, abs(toCity.y));
+    col += uCityGlow * lane * (0.16 + 0.12 * n);
     float depth = length(vView);
     col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, depth));
-    // the sea materializes out of the previous room instead of cutting in
-    float edge = smoothstep(uNearEdge, uNearEdge - 26.0, vWorld.z);
+    // the sea materializes out of the previous room instead of cutting in,
+    // and dissolves again before the tower of the Breach
+    float edge = smoothstep(uNearEdge, uNearEdge - 26.0, vWorld.z)
+               * smoothstep(uFarEdge, uFarEdge + 24.0, vWorld.z);
     gl_FragColor = vec4(col, edge);
   }
 `;
@@ -86,8 +92,9 @@ export const clancy: ActBuilder = (ctx) => {
     transparent: true,
     uniforms: {
       uNearEdge: { value: 0 },
+      uFarEdge: { value: -1000 },
       uTime: { value: 0 },
-      uDeep: { value: new THREE.Color('#2a171d') },
+      uDeep: { value: new THREE.Color('#301c28') },
       uGlint: { value: new THREE.Color('#cfa5a5') },
       uCityGlow: { value: new THREE.Color(RED) },
       uCityPos: { value: cityPos },
@@ -100,11 +107,47 @@ export const clancy: ActBuilder = (ctx) => {
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.42, tmp.z);
   water.renderOrder = 1;
-  // the leading edge of the sea sits just inside this act's own doorway
+  // the leading edge of the sea sits just inside this act's own doorway,
+  // and the sea dissolves again before the Breach begins its climb
   const doorway = new THREE.Vector3();
-  ctx.pathAt(a + 0.004, doorway);
+  // deep enough inside the act that no pale band shows from the pink room
+  ctx.pathAt(a + 0.022, doorway);
   waterMat.uniforms.uNearEdge.value = doorway.z;
+  ctx.pathAt(b + 0.012, doorway);
+  waterMat.uniforms.uFarEdge.value = doorway.z;
   group.add(water);
+
+  // a smoldering band where the sky meets the strait — horizon, not void
+  {
+    const sk = makeSketch(512);
+    const c = sk.ctx;
+    c.clearRect(0, 0, 512, 512);
+    const grad = c.createLinearGradient(0, 140, 0, 512);
+    grad.addColorStop(0, 'rgba(224,56,48,0)');
+    grad.addColorStop(0.6, 'rgba(224,56,48,0.28)');
+    grad.addColorStop(1, 'rgba(140,24,20,0.5)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 512, 512);
+    grain(c, 512, 800, '#7e1815', 0.12);
+    // narrower than the skyline and tucked behind it, so the city's
+    // silhouette always masks its lower edge
+    const band = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 9),
+      new THREE.MeshBasicMaterial({
+        map: toTexture(sk),
+        transparent: true,
+        opacity: 0.18,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    band.position.copy(cityPos).setY(6.5);
+    band.position.z -= 4;
+    band.renderOrder = 1;
+    group.add(band);
+  }
 
   // ---- Voldsøy: the rocks and Ned --------------------------------------------------
   {
@@ -145,12 +188,21 @@ export const clancy: ActBuilder = (ctx) => {
     roughStroke(c, [[225, 420], [222, 455]], ink, 5, 2, 2);
     roughStroke(c, [[285, 420], [290, 455]], ink, 5, 2, 2);
     grain(c, 512, 500, '#888', 0.05);
-    const ned = makeFlat(toTexture(sk), 1.7, 1.7, { opacity: 0.97 });
-    at(0.06);
-    ned.position.set(tmp.x - 5.4, 1.95, tmp.z - 2);
-    ned.rotation.y = 0.5;
+    const ned = makeFlat(toTexture(sk), 2.1, 2.1, { opacity: 0.97 });
+    at(0.07);
+    ned.position.set(tmp.x - 4.4, 2.1, tmp.z - 3);
+    ned.rotation.y = 0.42;
     group.add(ned);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.07, span: 0.02, target: ned.position.clone(), strength: 0.55 });
+    // pale moonlight behind the watcher of Voldsøy
+    group.add(new GlowPoints({
+      positions: new Float32Array([ned.position.x - 0.4, ned.position.y + 0.5, ned.position.z - 1.2]),
+      size: 3.2,
+      map: makeGlowTexture('rgba(200,214,232,1)'),
+      color: '#c8d6e8',
+      opacity: 0.22,
+      maxPx: 90,
+    }).points);
+    ctx.rig.addPOI({ t: a + (b - a) * 0.075, span: 0.022, target: ned.position.clone(), strength: 0.6 });
   }
 
   // ---- the rowboat -----------------------------------------------------------------
@@ -171,11 +223,22 @@ export const clancy: ActBuilder = (ctx) => {
     grain(c, 1024, 800, '#777', 0.05);
     const boat = makeFlat(toTexture(sk), 4.6, 4.6, { opacity: 0.97 });
     at(0.4);
-    boat.position.set(tmp.x + 4.6, 1.5, tmp.z - 6);
+    boat.position.set(tmp.x + 3.4, 1.5, tmp.z - 7);
     boat.rotation.y = -0.35;
     (boat as unknown as { userData: { baseY: number } }).userData.baseY = 1.5;
     group.add(boat);
     group.userData.boat = boat;
+    // a lantern hung at the bow — one warm point in the cold crossing
+    const lantern = new GlowPoints({
+      positions: new Float32Array([boat.position.x - 1.5, boat.position.y + 0.35, boat.position.z + 0.05]),
+      size: 1.1,
+      map: makeGlowTexture('rgba(255,190,110,1)'),
+      color: '#ffbe6e',
+      opacity: 0.65,
+      maxPx: 34,
+    });
+    group.add(lantern.points);
+    group.userData.lantern = lantern;
   }
 
   // ---- red envelopes ------------------------------------------------------------------
@@ -197,7 +260,7 @@ export const clancy: ActBuilder = (ctx) => {
     c.globalAlpha = 1;
   }
   const ENVS = ctx.quality.isTouch ? 26 : 42;
-  const envGeo = new THREE.PlaneGeometry(0.36, 0.25);
+  const envGeo = new THREE.PlaneGeometry(0.3, 0.21);
   const envMat = new THREE.MeshBasicMaterial({ map: toTexture(envSk), side: THREE.DoubleSide, transparent: true });
   const envelopes = new THREE.InstancedMesh(envGeo, envMat, ENVS);
   const envSeeds: { base: THREE.Vector3; phase: number; spin: number }[] = [];
@@ -207,8 +270,10 @@ export const clancy: ActBuilder = (ctx) => {
   const one = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < ENVS; i++) {
     at(randRange(0.15, 0.98));
+    // kept clear of the camera line so none ever smears across the lens
+    const side = Math.random() > 0.5 ? 1 : -1;
     envSeeds.push({
-      base: new THREE.Vector3(tmp.x + randRange(-6, 6), randRange(0.9, 4.2), tmp.z + randRange(-3, 3)),
+      base: new THREE.Vector3(tmp.x + side * randRange(1.8, 6), randRange(0.9, 4.2), tmp.z + randRange(-3, 3)),
       phase: Math.random() * Math.PI * 2,
       spin: randRange(0.2, 0.7),
     });
@@ -240,16 +305,19 @@ export const clancy: ActBuilder = (ctx) => {
     skyline.position.copy(cityPos).setY(10);
     group.add(skyline);
 
+    // the city's glow burns through the sea fog — the destination is
+    // visible for the whole crossing
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: makeGlowTexture('rgba(224,56,48,1)'),
       color: RED,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.3,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      fog: false,
     }));
-    halo.scale.set(70, 34, 1);
-    halo.position.copy(cityPos).setY(14);
+    halo.scale.set(60, 26, 1);
+    halo.position.copy(cityPos).setY(12);
     group.add(halo);
     ctx.rig.addPOI({ t: a + (b - a) * 0.82, span: 0.05, target: cityPos.clone().setY(6), strength: 0.5 });
   }
@@ -265,6 +333,7 @@ export const clancy: ActBuilder = (ctx) => {
     velocity: new THREE.Vector3(0.5, 0.06, 0.1),
     wander: 0.8,
     opacity: 0.28,
+    maxPx: 10,
   });
   group.add(spray.points);
 
@@ -277,11 +346,12 @@ export const clancy: ActBuilder = (ctx) => {
       (waterMat.uniforms.uFogColor.value as THREE.Color).copy(fog.color);
       waterMat.uniforms.uFogNear.value = fog.near;
       waterMat.uniforms.uFogFar.value = fog.far;
-      // boat bobs
+      // boat bobs, lantern flickers with it
       const boat = group.userData.boat as THREE.Mesh;
       const baseY = (boat.userData as { baseY: number }).baseY;
       boat.position.y = baseY + Math.sin(elapsed * 0.8) * 0.08;
       boat.rotation.z = Math.sin(elapsed * 0.6) * 0.03;
+      (group.userData.lantern as GlowPoints).opacity = 0.6 + Math.sin(elapsed * 6.1) * 0.08;
       // envelopes tumble on the wind
       for (let i = 0; i < ENVS; i++) {
         const s = envSeeds[i];

@@ -17,16 +17,16 @@ export class Preloader {
     this.el = document.getElementById('preloader')!;
     this.el.innerHTML = `
       <div class="pre-inner">
-        <div class="pre-file">SACRED MUNICIPALITY OF DEMA — FILE 15398642_14</div>
+        <div class="pre-file">SACRED MUNICIPALITY OF DEMA · FILE 15398642_14</div>
         <h1 class="pre-title" aria-label="EAST IS UP"></h1>
-        <p class="pre-sub">A walk through the complete Twenty One Pilots lore —<br/>Blurryface to Breach, 2015 – 2025.</p>
+        <p class="pre-sub">A walk through the complete Twenty One Pilots lore:<br/>Blurryface to Breach, 2015–2025.</p>
         <p class="pre-violation">you are in violation. th<span class="cap">E</span>y mustn’t know you were here.</p>
         <div class="pre-progress"><div class="fill"></div></div>
         <div class="pre-status">LOCATING BREACH…</div>
         <button class="pre-enter" type="button">ENTER THE ARCHIVE</button>
         <button class="pre-mute-link" type="button">enter in silence</button>
       </div>
-      <div class="pre-foot">HEADPHONES RECOMMENDED — SCROLL TO WALK</div>
+      <div class="pre-foot">HEADPHONES RECOMMENDED · SCROLL TO WALK</div>
     `;
     // per-glyph title reveal
     const title = this.el.querySelector('.pre-title')!;
@@ -68,7 +68,7 @@ export class Preloader {
   /** Resolves with `muted` choice once the visitor enters. */
   ready(): Promise<{ muted: boolean }> {
     this.target = 1;
-    this.status.textContent = 'BREACH LOCATED — EAST IS UP';
+    this.status.textContent = 'BREACH LOCATED · EAST IS UP';
     this.enterBtn.classList.add('ready');
     this.muteLink.classList.add('ready');
     return new Promise((resolve) => {

@@ -55,7 +55,7 @@ export class Hud {
     if (!track) return;
     this.credit.classList.remove('visible');
     window.setTimeout(() => {
-      this.credit.innerHTML = `<span class="note">♪</span>${track.title} — ${track.album}`;
+      this.credit.innerHTML = `<span class="note">♪</span>${track.title} · ${track.album}`;
       this.credit.classList.add('visible');
     }, 350);
   }

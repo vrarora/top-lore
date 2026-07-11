@@ -76,8 +76,9 @@ export function buildTitles(scene: THREE.Scene, rig: CameraRig): void {
     if (!style) continue;
     const [a, b] = act.range;
     // Trench's title hangs deeper in the valley — the crest belongs to the
-    // "EAST IS UP" margin note and the torch vista, not to signage.
-    const t = a + (b - a) * (act.id === 'trench' ? 0.22 : 0.09);
+    // "EAST IS UP" margin note and the torch vista.
+    const inset = act.id === 'trench' ? 0.22 : 0.09;
+    const t = a + (b - a) * inset;
     rig.getPointAt(t, tmp);
     rig.getPointAt(Math.min(t + 0.02, 1), ahead);
 
@@ -94,12 +95,21 @@ export function buildTitles(scene: THREE.Scene, rig: CameraRig): void {
       opacity: 0.98,
     });
     const side = ACTS.indexOf(act) % 2 === 0 ? 1 : -1;
+    if (act.id === 'breach') {
+      // the last title burns above the city itself: the name of the act is
+      // the verdict over Dema, read from the whole crossing
+      rig.getPointAt(a + (b - a) * 0.3, tmp);
+      title.position.set(tmp.x, 27, tmp.z - 16);
+      title.lookAt(tmp.x, 2, tmp.z + 60);
+      scene.add(title);
+      continue;
+    }
     title.position.set(tmp.x + side * 3.6, tmp.y + 1.9, tmp.z - 9);
     title.lookAt(tmp.x, tmp.y + 1.2, tmp.z + 4);
     scene.add(title);
 
     const dateline = makeTextPlane({
-      text: `ACT ${act.num} — ${act.era}`,
+      text: `ACT ${act.num} · ${act.era}`,
       font: "500 96px 'IBM Plex Mono'",
       color: style.color,
       worldHeight: 0.28,

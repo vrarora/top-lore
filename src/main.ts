@@ -3,6 +3,7 @@ import './styles/ui.css';
 import './styles/preloader.css';
 import { Ticker } from './core/Ticker';
 import { VirtualScroll } from './core/VirtualScroll';
+import { Haptics } from './core/Haptics';
 import { detectQuality } from './core/Quality';
 import { Experience } from './world/Experience';
 import { loadWorldFonts } from './world/lib/textPlane';
@@ -40,13 +41,21 @@ async function boot(): Promise<void> {
 
   const audio = new AudioEngine();
   const scroll = new VirtualScroll(document.body, 30000);
+  const haptics = new Haptics(quality.isTouch);
 
-  const hud = new Hud((muted) => audio.setMuted(muted), false);
+  const hud = new Hud((muted) => {
+    haptics.cue('turn');
+    audio.setMuted(muted);
+  }, false);
   const nav = new Nav((p) => {
     scroll.jumpTo(p);
     hud.dismissHint();
   });
-  const overlay = new Overlay(document.getElementById('overlay')!, () => scroll.jumpTo(0));
+  const overlay = new Overlay(document.getElementById('overlay')!, () => {
+    // TRY AGAIN closes the cycle with the same touch that opened the file
+    haptics.cue('enter');
+    scroll.jumpTo(0);
+  });
   const cursor = new Cursor();
 
   // one warm-up frame behind the preloader so the first visible frame is real
@@ -54,6 +63,7 @@ async function boot(): Promise<void> {
 
   const { muted } = await preloader.ready();
   audio.unlock(); // synchronous, inside the click gesture
+  haptics.cue('enter'); // the file opens under your thumb
   audio.setMuted(muted);
   if (muted) document.getElementById('audio-toggle')!.setAttribute('aria-pressed', 'true');
   audio.prefetchAll();
@@ -75,6 +85,7 @@ async function boot(): Promise<void> {
     hud.update(actIndex);
     nav.update(actIndex);
     cursor.update(dt);
+    haptics.update(p);
     audio.setEra(ACTS[actIndex].track);
 
     if (!hintDismissed && p > 0.004) {

@@ -19,8 +19,9 @@ const eyesVert = /* glsl */ `
     // slow stare with occasional blinks
     float blink = smoothstep(0.08, 0.2, abs(sin(uTime * (0.22 + aSeed * 0.2) + aSeed * 31.0)));
     vBlink = blink;
-    vDepth = -mv.z;
-    gl_PointSize = 46.0 * uPixelRatio * blink * (10.0 / -mv.z);
+    float depth = -mv.z;
+    vDepth = depth;
+    gl_PointSize = min(1.6 * (120.0 / depth), 26.0) * uPixelRatio * blink;
   }
 `;
 
@@ -36,12 +37,32 @@ const eyesFrag = /* glsl */ `
   }
 `;
 
+/** One sprite carries a PAIR of eyes — gap and scale stay pixel-true. */
+function makeEyePairTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  for (const cx of [40, 88]) {
+    const g = ctx.createRadialGradient(cx, 64, 0, cx, 64, 22);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.18, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.4, 'rgba(255,255,255,0.28)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - 24, 40, 48, 48);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * ACT 07 — BREACH (2025– ). The ascent.
  * Up the bishops' tower through the dark: red eyes of every failed Clancy
- * watching, debris lifted by the final seizing, the merge — two silhouettes
- * becoming one — the logo formed by dying hands, and then: light.
- * The Torchbearer refuses the robe. The cycle turns. Try again.
+ * watching from the canyon walls, debris lifted by the final seizing, the
+ * merge — two silhouettes becoming one — the logo formed by dying hands,
+ * and then: light. The Torchbearer refuses the robe. The cycle turns.
  */
 export const breach: ActBuilder = (ctx) => {
   const group = new THREE.Group();
@@ -49,16 +70,47 @@ export const breach: ActBuilder = (ctx) => {
   const [a, b] = ctx.def.range;
   const at = (t: number) => ctx.pathAt(a + (b - a) * t, tmp);
 
-  // ---- the canyon of the tower -----------------------------------------------------
-  const slabMat = new THREE.MeshStandardMaterial({ color: '#221317', roughness: 1 });
+  // ---- the canyon of the tower, drawn -------------------------------------------
+  // Tall dark strips with ember-red rim lines and rare lit slits, tilted
+  // slightly inward so the climb feels overlooked.
+  const makeCanyonStrip = (): THREE.CanvasTexture => {
+    const sk = makeSketch(1024);
+    const c = sk.ctx;
+    let x = 10;
+    while (x < 1010) {
+      const w = randRange(220, 420);
+      const h = randRange(700, 1000);
+      const top = 1024 - h;
+      c.fillStyle = '#180c0f';
+      c.globalAlpha = 0.97;
+      c.fillRect(x, top, w, h);
+      c.globalAlpha = 1;
+      roughStroke(c, [[x, 1024], [x, top], [x + w, top], [x + w, 1024]], '#7e2a26', 5, 2, 3);
+      // rare red slit windows — the tower is watching
+      if (Math.random() > 0.4) {
+        c.fillStyle = '#ff3c32';
+        for (let k = 0; k < 2; k++) {
+          c.globalAlpha = randRange(0.35, 0.8);
+          c.fillRect(x + randRange(30, w - 40), top + randRange(60, h * 0.6), 6, 18);
+        }
+        c.globalAlpha = 1;
+      }
+      x += w + randRange(10, 50);
+    }
+    grain(c, 1024, 1400, '#5a2320', 0.06);
+    return toTexture(sk);
+  };
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const t = 0.05 + i * 0.24;
+    for (let i = 0; i < 2; i++) {
+      const strip = makeFlat(makeCanyonStrip(), 60, 60, { opacity: 0.98 });
+      // the climb enters between them; far enough that the crossing only
+      // ever catches their darkness, never their edges
+      const t = 0.14 + i * 0.28;
       at(t);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(randRange(6, 10), 60, randRange(14, 22)), slabMat);
-      slab.position.set(tmp.x + side * randRange(10, 15), 24 + i * 3, tmp.z);
-      slab.rotation.y = side * randRange(-0.12, 0.12);
-      group.add(slab);
+      strip.position.set(tmp.x + side * (12 + i * 4), tmp.y + 22, tmp.z - 4);
+      strip.rotation.y = side * -0.22;
+      strip.rotation.z = side * 0.03;
+      group.add(strip);
     }
   }
 
@@ -68,7 +120,7 @@ export const breach: ActBuilder = (ctx) => {
   const summit = tmp.clone();
   for (let i = 0; i < 9; i++) {
     const ang = (i / 9) * Math.PI * 2;
-    const colGeo = new THREE.CylinderGeometry(0.09, 0.09, 26, 6);
+    const colGeo = new THREE.CylinderGeometry(0.07, 0.07, 26, 6);
     const colMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.55, toneMapped: false });
     const col = new THREE.Mesh(colGeo, colMat);
     col.position.set(summit.x + Math.cos(ang) * 13, summit.y + 2, summit.z + Math.sin(ang) * 13);
@@ -77,24 +129,17 @@ export const breach: ActBuilder = (ctx) => {
   }
 
   // ---- the watching eyes --------------------------------------------------------------
-  const PAIRS = ctx.quality.isTouch ? 26 : 40;
-  const eyePos = new Float32Array(PAIRS * 2 * 3);
-  const eyeSeed = new Float32Array(PAIRS * 2);
+  const PAIRS = ctx.quality.isTouch ? 38 : 56;
+  const eyePos = new Float32Array(PAIRS * 3);
+  const eyeSeed = new Float32Array(PAIRS);
   for (let i = 0; i < PAIRS; i++) {
-    at(randRange(0.05, 0.6));
+    at(randRange(0.04, 0.65));
     const side = Math.random() > 0.5 ? 1 : -1;
-    const x = tmp.x + side * randRange(5, 11);
-    const y = tmp.y + randRange(-2.5, 4);
-    const z = tmp.z + randRange(-6, 6);
-    const gap = 0.17;
-    const seed = Math.random();
-    for (let k = 0; k < 2; k++) {
-      const idx = (i * 2 + k) * 3;
-      eyePos[idx] = x + (k === 0 ? -gap : gap);
-      eyePos[idx + 1] = y;
-      eyePos[idx + 2] = z;
-      eyeSeed[i * 2 + k] = seed;
-    }
+    // perched on the canyon walls, watching the walk
+    eyePos[i * 3] = tmp.x + side * randRange(6, 11);
+    eyePos[i * 3 + 1] = tmp.y + randRange(-2, 4.5);
+    eyePos[i * 3 + 2] = tmp.z + randRange(-6, 6);
+    eyeSeed[i] = Math.random();
   }
   const eyeGeo = new THREE.BufferGeometry();
   eyeGeo.setAttribute('position', new THREE.BufferAttribute(eyePos, 3));
@@ -106,7 +151,7 @@ export const breach: ActBuilder = (ctx) => {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      uMap: { value: makeGlowTexture('rgba(255,60,50,1)') },
+      uMap: { value: makeEyePairTexture() },
       uColor: { value: new THREE.Color('#ff3c32') },
       uTime: { value: 0 },
       uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
@@ -126,11 +171,11 @@ export const breach: ActBuilder = (ctx) => {
   for (let i = 0; i < DEBRIS; i++) {
     dSeeds.push({
       t: randRange(0.3, 1.0),
-      radius: randRange(3, 9),
+      radius: randRange(4.5, 10),
       ang: Math.random() * Math.PI * 2,
       speed: randRange(0.08, 0.3),
       y: randRange(-3, 5),
-      scale: randRange(0.5, 2.4),
+      scale: randRange(0.5, 1.8),
     });
   }
   group.add(debris);
@@ -158,12 +203,12 @@ export const breach: ActBuilder = (ctx) => {
     hatchFill(c, 428, 322, 94, 86, RED, 9, 0.7, 4);
     roughCircle(c, 472, 360, 88, RED, 6, 3, 9);
     grain(c, 1024, 1400, '#866', 0.06);
-    const merge = makeFlat(toTexture(sk), 12, 12, { opacity: 0.97 });
-    at(0.55);
-    merge.position.set(tmp.x - 9.6, tmp.y + 3.2, tmp.z - 4);
-    merge.rotation.y = 0.55;
+    const merge = makeFlat(toTexture(sk), 10, 10, { opacity: 0.97 });
+    at(0.46);
+    merge.position.set(tmp.x - 5.4, tmp.y + 2.8, tmp.z - 9);
+    merge.rotation.y = 0.38;
     group.add(merge);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.5, span: 0.03, target: merge.position.clone(), strength: 0.5 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: merge.position.clone(), strength: 0.6 });
   }
 
   // ---- the logo coin --------------------------------------------------------------------------
@@ -180,16 +225,58 @@ export const breach: ActBuilder = (ctx) => {
     roughStroke(c, [[306, 158], [368, 158]], COIN, 14, 4, 3);
     roughStroke(c, [[368, 158], [318, 360]], COIN, 15, 4, 4);
     grain(c, 512, 400, COIN, 0.06);
-    const coin = makeFlat(toTexture(sk), 6, 6, { emissive: true });
-    at(0.8);
-    coin.position.set(tmp.x + 6.4, tmp.y + 3, tmp.z - 2);
-    coin.rotation.y = -0.45;
+    const coin = makeFlat(toTexture(sk), 5.5, 5.5, { emissive: true });
+    at(0.68);
+    coin.position.set(tmp.x + 5.6, tmp.y + 2.8, tmp.z - 6);
+    coin.rotation.y = -0.4;
     group.add(coin);
     group.userData.coin = coin;
-    ctx.rig.addPOI({ t: a + (b - a) * 0.78, span: 0.022, target: coin.position.clone(), strength: 0.6 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.65, span: 0.024, target: coin.position.clone(), strength: 0.6 });
   }
 
   // ---- the light -----------------------------------------------------------------------------------
+  // A vertical shaft you climb toward, flaring open at the summit — the
+  // breach itself, not a lens blob.
+  const gateGroup = new THREE.Group();
+  at(1.12);
+  const gatePos = new THREE.Vector3(tmp.x, tmp.y + 6, tmp.z - 12);
+  {
+    const sk = makeSketch(512);
+    const c = sk.ctx;
+    c.clearRect(0, 0, 512, 512);
+    // narrow at the base, flaring toward the top
+    const grad = c.createLinearGradient(0, 512, 0, 0);
+    grad.addColorStop(0, 'rgba(255,244,214,0)');
+    grad.addColorStop(0.35, 'rgba(255,244,214,0.35)');
+    grad.addColorStop(0.8, 'rgba(255,244,214,0.9)');
+    grad.addColorStop(1, 'rgba(255,244,214,1)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.moveTo(226, 512);
+    c.lineTo(286, 512);
+    c.lineTo(400, 0);
+    c.lineTo(112, 0);
+    c.closePath();
+    c.fill();
+    grain(c, 512, 700, '#c9b78e', 0.08);
+    const shaftMat = new THREE.MeshBasicMaterial({
+      map: toTexture(sk),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+    });
+    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(14, 34), shaftMat);
+    shaft.position.copy(gatePos).add(new THREE.Vector3(0, 10, 0));
+    gateGroup.add(shaft);
+    const shaft2 = shaft.clone();
+    shaft2.rotation.y = Math.PI / 2;
+    gateGroup.add(shaft2);
+    gateGroup.userData.shaftMat = shaftMat;
+  }
   const gate = new THREE.Sprite(new THREE.SpriteMaterial({
     map: makeGlowTexture('rgba(255,244,214,1)'),
     color: '#fff2cf',
@@ -198,11 +285,11 @@ export const breach: ActBuilder = (ctx) => {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   }));
-  at(1.12);
-  gate.position.set(tmp.x, tmp.y + 4, tmp.z - 14);
-  gate.scale.set(46, 46, 1);
-  group.add(gate);
-  ctx.rig.addPOI({ t: b - 0.01, span: 0.03, target: gate.position.clone(), strength: 0.7 });
+  gate.position.copy(gatePos);
+  gate.scale.set(26, 26, 1);
+  gateGroup.add(gate);
+  group.add(gateGroup);
+  ctx.rig.addPOI({ t: b - 0.012, span: 0.03, target: gatePos.clone(), strength: 0.7 });
 
   // ---- rising sparks ----------------------------------------------------------------------------------
   at(0.6);
@@ -212,11 +299,12 @@ export const breach: ActBuilder = (ctx) => {
     center: new THREE.Vector3(tmp.x, tmp.y + 4, tmp.z),
     color: RED,
     color2: '#ffca7d',
-    size: [0.4, 1.2],
+    size: [0.35, 1.0],
     velocity: new THREE.Vector3(0, 1.1, 0),
     wander: 0.6,
     opacity: 0.85,
     additive: true,
+    maxPx: 14,
   });
   group.add(sparks.points);
 
@@ -246,8 +334,10 @@ export const breach: ActBuilder = (ctx) => {
       // the coin breathes
       const coin = group.userData.coin as THREE.Mesh;
       coin.scale.setScalar(1 + Math.sin(elapsed * 0.9) * 0.04);
-      // the gate blooms open near the summit
-      gate.material.opacity = smoothstep(0.62, 0.98, local) * 0.9;
+      // the breach opens near the summit
+      const open = smoothstep(0.55, 0.97, local);
+      (gateGroup.userData.shaftMat as THREE.MeshBasicMaterial).opacity = open * 0.85;
+      gate.material.opacity = open * 0.75;
       // summit columns fade in
       for (const col of summitCols) {
         (col.material as THREE.MeshBasicMaterial).opacity = 0.15 + smoothstep(0.5, 0.9, local) * 0.5;

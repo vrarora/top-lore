@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { ACTS } from '../data/acts';
+import { lerp, smoothstep } from '../core/math';
 import type { QualityProfile } from '../core/Quality';
 import { Atmosphere } from './Atmosphere';
 import { CameraRig } from './CameraRig';
 import { PostFX } from './PostFX';
 import type { ActBuilder, ActInstance } from './acts/Act';
+
+/** The color of the finale's morning. */
+const DAWN = new THREE.Color('#ead9bd');
 
 /**
  * The world: one continuous camera path through seven rooms.
@@ -81,6 +85,17 @@ export class Experience {
   update(progress: number, dt: number, elapsed: number, velocity: number): void {
     this.atmosphere.update(progress);
     const st = this.atmosphere.state;
+    // the finale: the world itself dissolves into morning light — the sun
+    // rises on Dema, and the epilogue card lands on warmth, not void
+    const dawn = smoothstep(0.982, 1.0, progress);
+    if (dawn > 0) {
+      st.bg.lerp(DAWN, dawn);
+      st.ambient.lerp(DAWN, dawn * 0.7);
+      st.fogNear = lerp(st.fogNear, 2, dawn);
+      st.fogFar = lerp(st.fogFar, 30, dawn);
+      st.ambientIntensity = lerp(st.ambientIntensity, 1.6, dawn);
+      st.grain = lerp(st.grain, 0.05, dawn);
+    }
     this.fog.color.copy(st.bg);
     this.fog.near = st.fogNear;
     this.fog.far = st.fogFar;
