@@ -307,11 +307,14 @@
   background: var(--accent);
   border: none;
   cursor: pointer;
-  transition: transform 0.25s cubic-bezier(0.5, 0, 0.2, 1.4), box-shadow 0.25s ease;
+  transition: transform 0.3s cubic-bezier(0.3, 0, 0.2, 1), box-shadow 0.3s ease;
 }
 .epilogue-btn:hover {
-  transform: scale(1.05);
-  box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 28px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.epilogue-btn:active {
+  transform: translateY(0);
 }
 .epilogue-credit {
   margin-top: 52px;

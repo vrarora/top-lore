@@ -21,7 +21,7 @@ const eyesVert = /* glsl */ `
     vBlink = blink;
     float depth = -mv.z;
     vDepth = depth;
-    gl_PointSize = min(1.6 * (120.0 / depth), 26.0) * uPixelRatio * blink;
+    gl_PointSize = min(2.2 * (120.0 / depth), 30.0) * uPixelRatio * blink;
   }
 `;
 
@@ -33,7 +33,9 @@ const eyesFrag = /* glsl */ `
   ${fogFadeGlsl}
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    gl_FragColor = vec4(uColor, tex.a * vBlink * 0.95 * fogVisibility(vDepth));
+    // the stare must carry through the tower's fog
+    float vis = mix(fogVisibility(vDepth), 1.0, 0.35);
+    gl_FragColor = vec4(uColor, min(tex.a * 1.5, 1.0) * vBlink * vis);
   }
 `;
 
@@ -44,13 +46,14 @@ function makeEyePairTexture(): THREE.CanvasTexture {
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
   for (const cx of [40, 88]) {
-    const g = ctx.createRadialGradient(cx, 64, 0, cx, 64, 22);
+    // wide hot plateau: the pair must survive small point sizes and fog
+    const g = ctx.createRadialGradient(cx, 64, 0, cx, 64, 26);
     g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.18, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.4, 'rgba(255,255,255,0.28)');
+    g.addColorStop(0.4, 'rgba(255,255,255,0.96)');
+    g.addColorStop(0.62, 'rgba(255,255,255,0.4)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(cx - 24, 40, 48, 48);
+    ctx.fillRect(cx - 27, 37, 54, 54);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -135,9 +138,9 @@ export const breach: ActBuilder = (ctx) => {
   for (let i = 0; i < PAIRS; i++) {
     at(randRange(0.04, 0.65));
     const side = Math.random() > 0.5 ? 1 : -1;
-    // perched on the canyon walls, watching the walk
-    eyePos[i * 3] = tmp.x + side * randRange(6, 11);
-    eyePos[i * 3 + 1] = tmp.y + randRange(-2, 4.5);
+    // close enough to the walk that every pair is felt, not inferred
+    eyePos[i * 3] = tmp.x + side * randRange(3.2, 7.5);
+    eyePos[i * 3 + 1] = tmp.y + randRange(-1.6, 3.8);
     eyePos[i * 3 + 2] = tmp.z + randRange(-6, 6);
     eyeSeed[i] = Math.random();
   }
@@ -165,12 +168,13 @@ export const breach: ActBuilder = (ctx) => {
   // ---- levitating debris ----------------------------------------------------------------
   const DEBRIS = ctx.quality.isTouch ? 70 : 120;
   const debrisGeo = new THREE.TetrahedronGeometry(0.22);
-  const debrisMat = new THREE.MeshStandardMaterial({ color: '#4a3033', roughness: 1, flatShading: true });
+  const debrisMat = new THREE.MeshStandardMaterial({ color: '#4a3033', roughness: 1, flatShading: true, transparent: true });
   const debris = new THREE.InstancedMesh(debrisGeo, debrisMat, DEBRIS);
   const dSeeds: { t: number; radius: number; ang: number; speed: number; y: number; scale: number }[] = [];
   for (let i = 0; i < DEBRIS; i++) {
     dSeeds.push({
-      t: randRange(0.3, 1.0),
+      // none near the summit: the dawn arrives through clean air
+      t: randRange(0.28, 0.86),
       radius: randRange(4.5, 10),
       ang: Math.random() * Math.PI * 2,
       speed: randRange(0.08, 0.3),
@@ -331,6 +335,8 @@ export const breach: ActBuilder = (ctx) => {
         debris.setMatrixAt(i, m4);
       }
       debris.instanceMatrix.needsUpdate = true;
+      // the lifted world settles as the light takes over
+      debrisMat.opacity = 1 - smoothstep(0.82, 0.95, local);
       // the coin breathes
       const coin = group.userData.coin as THREE.Mesh;
       coin.scale.setScalar(1 + Math.sin(elapsed * 0.9) * 0.04);
