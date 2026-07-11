@@ -80,9 +80,9 @@ export const trench: ActBuilder = (ctx) => {
   {
     const pos = terrain.geometry.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const floor = new THREE.Color('#232b18');
-    const slope = new THREE.Color('#4d5731');
-    const crest = new THREE.Color('#7e8256');
+    const floor = new THREE.Color('#313d20');
+    const slope = new THREE.Color('#59653a');
+    const crest = new THREE.Color('#8d8d60');
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const h = pos.getY(i);
@@ -168,7 +168,7 @@ export const trench: ActBuilder = (ctx) => {
     grad.addColorStop(1, 'rgba(150,140,70,0.5)');
     hc.fillStyle = grad;
     hc.fillRect(0, 0, 512, 512);
-    grain(hc, 512, 900, '#6b6430', 0.1);
+    grain(hc, 512, 300, '#6b6430', 0.05);
     const hazeMat = new THREE.MeshBasicMaterial({
       map: toTexture(hazeSk),
       transparent: true,
@@ -179,9 +179,9 @@ export const trench: ActBuilder = (ctx) => {
       toneMapped: false,
     });
     // a low rim of warmth mostly hidden behind the far hills
-    const haze = new THREE.Mesh(new THREE.PlaneGeometry(120, 14), hazeMat);
+    const haze = new THREE.Mesh(new THREE.PlaneGeometry(120, 12), hazeMat);
     at(0.78);
-    haze.position.set(tmp.x, 3.6, tmp.z - 20);
+    haze.position.set(tmp.x, 2.4, tmp.z - 20);
     haze.renderOrder = 1;
     group.add(haze);
   }
@@ -217,13 +217,13 @@ export const trench: ActBuilder = (ctx) => {
   const tapeTex = toTexture(tapeSk);
   const tapes: THREE.Mesh[] = [];
   for (let i = 0; i < 7; i++) {
-    const geo = new THREE.PlaneGeometry(randRange(3, 6), 0.28, 24, 1);
-    const mat = new THREE.MeshBasicMaterial({ map: tapeTex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+    const geo = new THREE.PlaneGeometry(randRange(2.2, 3.8), 0.26, 24, 1);
+    const mat = new THREE.MeshBasicMaterial({ map: tapeTex, side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
     const tape = new THREE.Mesh(geo, mat);
-    // mid-act only, close to the walk — passed at reading distance, never a
-    // bright floating stroke on the far hills
-    at(0.3 + (i / 7) * 0.55);
-    tape.position.set(tmp.x + randRange(-5.5, 5.5), randRange(1.2, 4.2), tmp.z + randRange(-3, 3));
+    // mid-act, low to the ground so the hills always backdrop them; passed
+    // at reading distance, never a bright stroke hanging in open sky
+    at(0.45 + (i / 7) * 0.38);
+    tape.position.set(tmp.x + randRange(-5, 5), randRange(0.9, 2.4), tmp.z + randRange(-3, 3));
     tape.rotation.set(randRange(-0.4, 0.4), randRange(0, Math.PI), randRange(-0.3, 0.3));
     (tape as unknown as { userData: { phase: number } }).userData.phase = Math.random() * Math.PI * 2;
     tapes.push(tape);
