@@ -334,3 +334,63 @@ user asks for next.
 6. Make your change, `npx tsc --noEmit`, screenshot-verify, commit (no co-author).
 
 Welcome to Trench. East is up.
+
+---
+
+## 11. The anti-slop overhaul (2026-07-11)
+
+After public feedback ("generic gradients, visual glitches, awkward layouts"),
+a full frame-by-frame redesign pass was executed. What changed, so you don't
+regress it:
+
+- **Glow discipline.** Every point glow is pixel-clamped now. `Drift` takes
+  `maxPx`; `GlowPoints` (particles.ts) is the class for static halos (bulbs,
+  neon pools, lanterns, torch pools). `makeGlowTexture` has a hot core and a
+  fast falloff. Never render an unclamped `sizeAttenuation` glow again.
+- **Film grain** (PostFX) is luminance-shaped: it lives in the midtones and
+  spares deep shadow, ~2-device-px cells. Per-act `grain` values in acts.ts
+  were recalibrated for this curve.
+- **Composition rule.** Key monuments are staged AHEAD of the camera near
+  their plaque beat, angled 30-40 degrees to the walk, with 5+ units of
+  clearance so the camera never walks through a flat. POIs match plaque
+  timings.
+- **Act containment.** Trench terrain rises after the wall and melts before
+  SAI; Clancy's sea has near AND far edge fades (`uNearEdge`/`uFarEdge`);
+  vessel pages stop at local 0.92; era titles are re-timed (Trench local
+  0.22; Breach's burns above the Dema skyline instead of floating over the
+  strait).
+- **Dema rebuild**: drawn tower-strip flats, neon-tube gravestone flats in
+  rows with ground pools, thin hot-core bishop beams with name labels at the
+  base, seamed concrete plaza, drawn parapet deck + lantern line at the crest.
+- **Trench**: vertex-colored terrain (floor/slope/crest painterly ramp),
+  walking hollow carved along the path, tight torch chain down the descent
+  with pole + pool per torch, low horizon haze band.
+- **SAI**: Trash has a drawn head (crossed flats) + dorsal fins riding the
+  swim wave; the TV bank faces the walk at the propaganda beat; balloons have
+  strings; screens brighter. SAI stays haptically numb on purpose.
+- **Clancy**: water has distance-dependent swell contrast (calm near, banded
+  far), a red reflection lane, city halo that burns through fog (`fog:false`),
+  horizon band tucked BEHIND the skyline, Ned + moon rim light, boat lantern.
+- **Breach**: eyes are PAIRS on one clamped sprite each (hot-plateau texture,
+  close to the walk), drawn canyon strips with red rim lines, merge/coin
+  re-staged to their plaque beats, gate is a crossed light-shaft + small
+  sprite, debris capped at local 0.86 and fades into the dawn.
+- **The dawn**: Experience.update blends fog/bg/ambient toward `DAWN`
+  (#ead9bd) over progress 0.982-1.0 so the world itself brightens under the
+  epilogue's dark ink.
+- **Copy**: no em dashes anywhere in displayed content. Datelines and cites
+  use middots, year ranges use en dashes, prose was restructured. Verbatim
+  lore quotes were untouched (none contained em dashes).
+- **Haptics** (`src/core/Haptics.ts`): a journey score for touch devices via
+  `navigator.vibrate` with an iOS 17.4+ switch-toggle fallback. Cues: era
+  turns, Blurryface heartbeat, car ignition, wall-crest impact, first torch,
+  "Hello, Clancy." knock, antler snap, final-seizing rumble, breach release.
+  ENTER and TRY AGAIN share the same cue (the cycle closes with the same
+  touch). Forward crossings only; 1.5s per-cue cooldown; rewinds re-arm
+  silently. Desktop is a no-op.
+- **Debug**: `window.__eiu` unchanged. For instant position jumps while
+  auditing, set `scroll.target = scroll.current = p` AND
+  `experience.rig.gazeInit = false` (otherwise the damped gaze looks
+  backward after a teleport). Browser-preview RAF throttles when the pane is
+  idle; UI class toggles/transitions can look stale in screenshots when they
+  are fine live.
