@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
-import { Drift } from '../lib/particles';
+import { Drift, GlowPoints } from '../lib/particles';
 import { smoothstep } from '../../core/math';
 import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
 const RED = '#dc2422';
+/** The eye wall's color when the final seizing flares through it. */
+const EYE_FLARE = new THREE.Color('#ff8a70');
 
 const eyesVert = /* glsl */ `
   uniform float uTime;
@@ -184,6 +186,86 @@ export const breach: ActBuilder = (ctx) => {
   }
   group.add(debris);
 
+  // ---- the finale: the snap and the final seizing ---------------------------------
+  // "Nico snaps Clancy's antlers. Dying, Clancy performs one final seizing."
+  // A confrontation tableau at the plaque beat: Nico towering over a kneeling
+  // Clancy, the antlers in his grip. The snap is driven by progress (scrub-
+  // safe), then a red stream pours out of Clancy and into the hood.
+  const tableau = new THREE.Group();
+  at(0.19);
+  tableau.position.set(tmp.x - 5.6, tmp.y + 2.4, tmp.z - 8);
+  tableau.rotation.y = 0.4;
+  group.add(tableau);
+  {
+    const sk = makeSketch(1024);
+    const c = sk.ctx;
+    const ink = '#d8cfc8';
+    // Nico — a wall of robe, filling the right half, bent over his prize
+    roughStroke(c, [[600, 940], [590, 520], [636, 300], [716, 200], [800, 240], [850, 460], [872, 940]], ink, 11, 4, 7);
+    hatchFill(c, 600, 300, 250, 620, '#0b0607', 7, 0.22, 6);
+    roughCircle(c, 742, 262, 42, '#000000', 9, 3, 4);
+    // his arm, reaching down into the frame's center — the grip
+    roughStroke(c, [[610, 430], [508, 470], [452, 452]], ink, 9, 4, 5);
+    // Clancy — kneeling, head bowed, one arm barely propping him up
+    roughCircle(c, 330, 560, 40, ink, 6, 3, 5);
+    roughStroke(c, [[330, 600], [312, 700], [296, 780]], ink, 14, 4, 6); // slumped back
+    roughStroke(c, [[318, 660], [252, 760], [258, 830]], ink, 7, 3, 4); // propping arm
+    roughStroke(c, [[296, 780], [258, 900]], ink, 8, 3, 4); // folded leg
+    roughStroke(c, [[300, 786], [368, 892]], ink, 8, 3, 4);
+    hatchFill(c, 288, 620, 70, 160, '#0d0708', 8, 0.4, 4);
+    grain(c, 1024, 1300, '#866', 0.06);
+    tableau.add(makeFlat(toTexture(sk), 9.5, 9.5, { opacity: 0.97 }));
+  }
+  // the antlers — two halves in Nico's grip, whole until the beat
+  const antlerHalf = (dir: 1 | -1): THREE.Mesh => {
+    const sk = makeSketch(256);
+    const c = sk.ctx;
+    const ink = '#e6dbc4';
+    const x0 = 128;
+    // main beam curving up and outward, with two tines
+    roughStroke(c, [[x0, 210], [x0 + dir * 26, 150], [x0 + dir * 58, 96], [x0 + dir * 96, 58]], ink, 7, 3, 3);
+    roughStroke(c, [[x0 + dir * 26, 150], [x0 + dir * 62, 140]], ink, 5, 2, 3);
+    roughStroke(c, [[x0 + dir * 58, 96], [x0 + dir * 30, 62]], ink, 5, 2, 3);
+    grain(c, 256, 160, '#877', 0.05);
+    return makeFlat(toTexture(sk), 1.9, 1.9, { opacity: 0.97 });
+  };
+  const antlerL = antlerHalf(-1);
+  const antlerR = antlerHalf(1);
+  // the grip point, in tableau space (canvas 452,452 on the 9.5-unit flat)
+  const gripX = ((452 / 1024) - 0.5) * 9.5;
+  const gripY = (0.5 - (452 / 1024)) * 9.5;
+  antlerL.position.set(gripX - 0.08, gripY, 0.06);
+  antlerR.position.set(gripX + 0.08, gripY, 0.06);
+  tableau.add(antlerL, antlerR);
+  // Clancy's eyes — they go red when he seizes (canvas 330,560)
+  const eyeX = ((322 / 1024) - 0.5) * 9.5;
+  const eyeY = (0.5 - (556 / 1024)) * 9.5;
+  const clancyEyes = new GlowPoints({
+    positions: new Float32Array([eyeX - 0.14, eyeY, 0.1, eyeX + 0.14, eyeY, 0.1]),
+    size: 0.7,
+    map: makeGlowTexture('rgba(255,64,50,1)'),
+    color: '#ff4032',
+    opacity: 0,
+    maxPx: 26,
+  });
+  tableau.add(clancyEyes.points);
+  // the seizing — everything he has left, poured up into the hood
+  const seizeStream = new Drift({
+    count: ctx.quality.isTouch ? 60 : 90,
+    box: { x: 2.6, y: 4.4, z: 0.9 },
+    center: new THREE.Vector3(gripX - 0.4, gripY + 0.4, 0.3),
+    color: '#ff4032',
+    color2: '#ffb066',
+    size: [0.18, 0.5],
+    velocity: new THREE.Vector3(1.5, 1.9, 0),
+    wander: 0.35,
+    opacity: 0,
+    additive: true,
+    maxPx: 9,
+  });
+  tableau.add(seizeStream.points);
+  ctx.rig.addPOI({ t: 0.878, span: 0.026, target: tableau.position.clone(), strength: 0.65 });
+
   // ---- the merge ---------------------------------------------------------------------------
   {
     const sk = makeSketch(1024);
@@ -293,7 +375,73 @@ export const breach: ActBuilder = (ctx) => {
   gate.scale.set(26, 26, 1);
   gateGroup.add(gate);
   group.add(gateGroup);
-  ctx.rig.addPOI({ t: b - 0.012, span: 0.03, target: gatePos.clone(), strength: 0.7 });
+  ctx.rig.addPOI({ t: 0.958, span: 0.022, target: gatePos.clone(), strength: 0.7 });
+
+  // ---- the torch in the dark -------------------------------------------------------
+  // After the breach's flash the world goes out. What's left, ahead of the
+  // last step of the walk: the Torchbearer, already walking back down into
+  // Trench, torch raised. The refusal, made visible. Try again.
+  const end = new THREE.Vector3();
+  ctx.pathAt(0.9999, end);
+  const beforeEnd = new THREE.Vector3();
+  ctx.pathAt(0.985, beforeEnd);
+  const outDir = end.clone().sub(beforeEnd).normalize();
+  const bearerPos = end.clone().add(outDir.multiplyScalar(13));
+  bearerPos.x += 1.3;
+  bearerPos.y = end.y - 1.1;
+  let bearerMat: THREE.MeshBasicMaterial;
+  let torchFlame: THREE.Sprite;
+  let torchPool: GlowPoints;
+  {
+    const sk = makeSketch(512);
+    const c = sk.ctx;
+    const ink = '#e8ddcc';
+    // a small figure from behind, mid-stride into the dark
+    roughCircle(c, 250, 148, 28, ink, 5, 3, 4);
+    roughStroke(c, [[250, 176], [246, 236], [242, 306]], ink, 24, 4, 5);
+    hatchFill(c, 216, 190, 66, 118, '#0c0809', 7, 0.5, 3);
+    roughStroke(c, [[238, 306], [220, 428]], ink, 9, 3, 4);
+    roughStroke(c, [[252, 306], [266, 424]], ink, 9, 3, 4);
+    // the raised arm, the shaft, the wrapped head
+    roughStroke(c, [[260, 212], [328, 152]], ink, 8, 3, 4);
+    roughStroke(c, [[328, 152], [342, 62]], '#c8b294', 7, 3, 3);
+    hatchFill(c, 326, 44, 32, 28, '#e8a24c', 4, 0.2, 3);
+    grain(c, 512, 400, '#777', 0.05);
+    const bearer = makeFlat(toTexture(sk), 3.2, 3.2, { opacity: 0 });
+    bearer.position.copy(bearerPos);
+    bearer.rotation.y = 0.12;
+    bearerMat = bearer.material as THREE.MeshBasicMaterial;
+    group.add(bearer);
+
+    // the flame: one warm point the night cannot put out
+    const flamePos = bearerPos.clone().add(new THREE.Vector3(0.58, 1.32, 0.02));
+    torchFlame = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeGlowTexture('rgba(255,186,96,1)'),
+      color: '#ffc06a',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }));
+    torchFlame.position.copy(flamePos);
+    torchFlame.scale.set(1.5, 2.1, 1);
+    group.add(torchFlame);
+    // firelight catching the bearer's shoulders and the ground
+    torchPool = new GlowPoints({
+      positions: new Float32Array([
+        bearerPos.x + 0.2, bearerPos.y + 0.3, bearerPos.z + 0.2,
+        bearerPos.x, bearerPos.y - 1.5, bearerPos.z,
+      ]),
+      size: 2.6,
+      map: makeGlowTexture('rgba(255,168,88,1)'),
+      color: '#ffa858',
+      opacity: 0,
+      maxPx: 70,
+    });
+    group.add(torchPool.points);
+    ctx.rig.addPOI({ t: 0.992, span: 0.03, target: flamePos.clone(), strength: 0.65 });
+  }
 
   // ---- rising sparks ----------------------------------------------------------------------------------
   at(0.6);
@@ -318,10 +466,32 @@ export const breach: ActBuilder = (ctx) => {
   const sc = new THREE.Vector3();
   return {
     group,
-    update(local, _dt, elapsed) {
+    update(local, _dt, elapsed, global) {
       sparks.update(elapsed);
       eyeMat.uniforms.uTime.value = elapsed;
       syncFog(ctx.scene, [eyeMat]);
+
+      // -- the finale beats, all driven by global progress (scrub-safe) --
+      // the snap: the halves shear apart and drop
+      const snap = smoothstep(0.876, 0.89, global);
+      antlerL.rotation.z = -0.15 - snap * 1.0;
+      antlerL.position.y = gripY - snap * 1.7;
+      antlerL.position.x = gripX - 0.08 - snap * 0.55;
+      antlerR.rotation.z = 0.15 + snap * 1.25;
+      antlerR.position.y = gripY - snap * 2.1;
+      antlerR.position.x = gripX + 0.08 + snap * 0.4;
+      // the final seizing: his eyes light, and he pours himself into Nico
+      const seize = smoothstep(0.896, 0.906, global) * (1 - smoothstep(0.928, 0.942, global));
+      clancyEyes.opacity = seize * 0.9;
+      seizeStream.opacity = seize * 0.85;
+      seizeStream.update(elapsed);
+      // the room feels it: a hard flinch at the snap, a long shudder after
+      ctx.post.glitch +=
+        smoothstep(0.874, 0.878, global) * (1 - smoothstep(0.883, 0.896, global)) * 0.7 +
+        seize * 0.4;
+      // every failed escape flares with him
+      (eyeMat.uniforms.uColor.value as THREE.Color).setHex(0xff3c32)
+        .lerp(EYE_FLARE, seize * 0.85);
       // debris orbits the path, rising slowly
       for (let i = 0; i < DEBRIS; i++) {
         const s = dSeeds[i];
@@ -340,14 +510,23 @@ export const breach: ActBuilder = (ctx) => {
       // the coin breathes
       const coin = group.userData.coin as THREE.Mesh;
       coin.scale.setScalar(1 + Math.sin(elapsed * 0.9) * 0.04);
-      // the breach opens near the summit
-      const open = smoothstep(0.55, 0.97, local);
+      // the breach opens near the summit — then the light itself goes out
+      // as the night takes the world (Experience's nightfall, 0.972+)
+      const open = smoothstep(0.5, 0.78, local) * (1 - smoothstep(0.972, 0.99, global));
       (gateGroup.userData.shaftMat as THREE.MeshBasicMaterial).opacity = open * 0.85;
       gate.material.opacity = open * 0.75;
-      // summit columns fade in
+      // summit columns fade in, then die with the gate
+      const colFade = 1 - smoothstep(0.974, 0.992, global);
       for (const col of summitCols) {
-        (col.material as THREE.MeshBasicMaterial).opacity = 0.15 + smoothstep(0.5, 0.9, local) * 0.5;
+        (col.material as THREE.MeshBasicMaterial).opacity = (0.15 + smoothstep(0.5, 0.9, local) * 0.5) * colFade;
       }
+      // and in the darkness, the torch: the Torchbearer walking out
+      const show = smoothstep(0.977, 0.993, global);
+      const flick = 0.82 + 0.13 * Math.sin(elapsed * 7.3) * Math.sin(elapsed * 2.1 + 1.7);
+      bearerMat.opacity = show * 0.96;
+      torchFlame.material.opacity = show * (0.62 + flick * 0.3);
+      torchFlame.scale.set(1.4 + flick * 0.25, 2.0 + flick * 0.35, 1);
+      torchPool.opacity = show * (0.2 + flick * 0.1);
     },
   };
 };

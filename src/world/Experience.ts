@@ -7,8 +7,8 @@ import { CameraRig } from './CameraRig';
 import { PostFX } from './PostFX';
 import type { ActBuilder, ActInstance } from './acts/Act';
 
-/** The color of the finale's morning. */
-const DAWN = new THREE.Color('#ead9bd');
+/** The color of the world after the breach: near-black, faintly warm. */
+const NIGHT = new THREE.Color('#080506');
 
 /**
  * The world: one continuous camera path through seven rooms.
@@ -85,16 +85,18 @@ export class Experience {
   update(progress: number, dt: number, elapsed: number, velocity: number): void {
     this.atmosphere.update(progress);
     const st = this.atmosphere.state;
-    // the finale: the world itself dissolves into morning light — the sun
-    // rises on Dema, and the epilogue card lands on warmth, not void
-    const dawn = smoothstep(0.982, 1.0, progress);
-    if (dawn > 0) {
-      st.bg.lerp(DAWN, dawn);
-      st.ambient.lerp(DAWN, dawn * 0.7);
-      st.fogNear = lerp(st.fogNear, 2, dawn);
-      st.fogFar = lerp(st.fogFar, 30, dawn);
-      st.ambientIntensity = lerp(st.ambientIntensity, 1.6, dawn);
-      st.grain = lerp(st.grain, 0.05, dawn);
+    // the finale: after the breach's flash the world goes out. Everything
+    // sinks into a near-black night — and in that darkness, one torch is lit.
+    // "Intentions" (Truce, reversed) plays the room out.
+    const night = smoothstep(0.972, 0.996, progress);
+    if (night > 0) {
+      st.bg.lerp(NIGHT, night);
+      st.ambient.lerp(NIGHT, night * 0.85);
+      st.fogNear = lerp(st.fogNear, 4, night);
+      st.fogFar = lerp(st.fogFar, 30, night);
+      st.ambientIntensity = lerp(st.ambientIntensity, 0.4, night);
+      st.grain = lerp(st.grain, 0.055, night);
+      st.bloom = lerp(st.bloom, 1.3, night); // the flame must carry the frame
     }
     this.fog.color.copy(st.bg);
     this.fog.near = st.fogNear;

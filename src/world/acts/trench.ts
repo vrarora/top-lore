@@ -231,26 +231,46 @@ export const trench: ActBuilder = (ctx) => {
   }
 
   // ---- the vulture -----------------------------------------------------------------
+  // Hunched on a dead tree that actually stands on the valley floor. The
+  // body hatching is clipped to the silhouette — no charcoal spilling into
+  // the air around the bird.
   {
     const sk = makeSketch(1024);
     const c = sk.ctx;
     const ink = '#d8d2c0';
-    // hunched body
-    roughStroke(c, [[380, 760], [330, 620], [360, 470], [470, 400], [620, 410], [700, 500], [710, 640], [660, 760]], ink, 9, 4, 7);
-    hatchFill(c, 360, 430, 330, 320, '#141711', 9, -0.8, 5);
+    const body: [number, number][] = [
+      [380, 700], [330, 570], [360, 440], [470, 380], [620, 390], [700, 470], [710, 590], [660, 700],
+    ];
+    // shade the mass first, clipped inside the silhouette
+    c.save();
+    c.beginPath();
+    body.forEach(([px, py], i) => (i === 0 ? c.moveTo(px, py) : c.lineTo(px, py)));
+    c.closePath();
+    c.clip();
+    hatchFill(c, 320, 370, 400, 340, '#141711', 9, -0.8, 5);
+    c.restore();
+    // hunched outline over the shading
+    roughStroke(c, [...body, body[0]], ink, 9, 4, 7);
     // neck + head, hooked beak
-    roughStroke(c, [[470, 420], [450, 330], [480, 260], [540, 240], [590, 265], [600, 300], [560, 310]], ink, 7, 4, 5);
-    roughCircle(c, 530, 272, 8, ink, 5, 2, 2);
-    // wing fold lines
+    roughStroke(c, [[470, 400], [450, 310], [480, 240], [540, 220], [590, 245], [600, 280], [560, 290]], ink, 7, 4, 5);
+    roughCircle(c, 530, 252, 8, ink, 5, 2, 2);
+    // wing fold lines, kept inside the mass
     for (let i = 0; i < 5; i++) {
-      roughStroke(c, [[400 + i * 24, 480 + i * 18], [620 - i * 10, 560 + i * 26]], ink, 4, 2, 4);
+      roughStroke(c, [[410 + i * 22, 450 + i * 18], [610 - i * 12, 520 + i * 26]], ink, 4, 2, 4);
     }
-    // perch
-    roughStroke(c, [[280, 780], [760, 780]], ink, 10, 3, 6);
+    // the dead tree: branch under the talons, trunk down past the frame edge
+    roughStroke(c, [[300, 720], [520, 706], [740, 726]], '#a89a80', 9, 3, 6);
+    roughStroke(c, [[500, 710], [488, 850], [502, 1014]], '#a89a80', 12, 3, 5);
+    roughStroke(c, [[492, 800], [420, 862]], '#8d8168', 6, 2, 4);
+    roughStroke(c, [[498, 880], [578, 950]], '#8d8168', 6, 2, 4);
     grain(c, 1024, 1200, '#777', 0.05);
     const vulture = makeFlat(toTexture(sk), 7, 7, { opacity: 0.96 });
     at(0.62);
-    vulture.position.set(tmp.x + 6, 4.3, tmp.z - 5);
+    const vx = tmp.x + 6;
+    const vz = tmp.z - 5;
+    // trunk bottom (canvas y≈1014) meets the terrain, slightly buried
+    const groundY = Math.max(heightAt(vx, vz), 0);
+    vulture.position.set(vx, groundY + 3.3, vz);
     vulture.rotation.y = -0.42;
     group.add(vulture);
     ctx.rig.addPOI({ t: a + (b - a) * 0.59, span: 0.022, target: vulture.position.clone(), strength: 0.55 });

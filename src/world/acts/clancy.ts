@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ActBuilder } from './Act';
 import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
 import { Drift, GlowPoints } from '../lib/particles';
+import { smoothstep } from '../../core/math';
 
 const RED = '#e03830';
 
@@ -149,6 +150,41 @@ export const clancy: ActBuilder = (ctx) => {
     group.add(band);
   }
 
+  // ---- Voldsøy: the cliff wall -----------------------------------------------------
+  // The island you leave: a dark sea cliff rising out of the water behind
+  // Ned, so the departure has a shore, not just rocks in a void.
+  {
+    const sk = makeSketch(1024);
+    const c = sk.ctx;
+    // massed silhouette with a broken top edge
+    c.fillStyle = '#151013';
+    c.beginPath();
+    c.moveTo(0, 1024);
+    let x = 0;
+    let y = randRange(300, 380);
+    c.lineTo(0, y);
+    while (x < 1024) {
+      x += randRange(60, 140);
+      y = Math.min(Math.max(y + randRange(-90, 70), 210), 520);
+      c.lineTo(x, y);
+    }
+    c.lineTo(1024, 1024);
+    c.closePath();
+    c.fill();
+    // pale worn rim along the crest, a few fault lines down the face
+    roughStroke(c, [[0, 340], [200, 300], [420, 350], [640, 260], [860, 320], [1024, 290]], '#8d8176', 5, 3, 8);
+    for (let i = 0; i < 5; i++) {
+      const fx = randRange(80, 940);
+      roughStroke(c, [[fx, randRange(320, 420)], [fx + randRange(-40, 40), randRange(700, 980)]], '#3a3034', 4, 2, 6);
+    }
+    grain(c, 1024, 1100, '#665', 0.06);
+    const cliff = makeFlat(toTexture(sk), 34, 34, { opacity: 0.97 });
+    at(0.03);
+    cliff.position.set(tmp.x - 17, 8.5, tmp.z - 6);
+    cliff.rotation.y = 0.5;
+    group.add(cliff);
+  }
+
   // ---- Voldsøy: the rocks and Ned --------------------------------------------------
   {
     const rockMat = new THREE.MeshStandardMaterial({ color: '#241a1c', roughness: 1, flatShading: true });
@@ -239,6 +275,76 @@ export const clancy: ActBuilder = (ctx) => {
     });
     group.add(lantern.points);
     group.userData.lantern = lantern;
+  }
+
+  // ---- the bandito fleet -----------------------------------------------------------
+  // You do not cross alone. Small dark boats ride the same swell at a
+  // distance, each with one lantern — the few, heading for the walls.
+  const fleetBoats: THREE.Mesh[] = [];
+  {
+    const sk = makeSketch(512);
+    const c = sk.ctx;
+    const ink = '#9b908a';
+    const hull = '#8f8478';
+    // low hull, two hunched figures, no faces — silhouettes at distance
+    roughStroke(c, [[60, 330], [140, 380], [330, 396], [452, 372], [480, 322]], hull, 7, 3, 4);
+    hatchFill(c, 90, 330, 360, 60, '#17120f', 8, -0.05, 3);
+    roughCircle(c, 210, 292, 22, ink, 4, 2, 4);
+    roughStroke(c, [[210, 314], [206, 350]], ink, 10, 2, 3);
+    roughCircle(c, 320, 286, 24, ink, 4, 2, 4);
+    roughStroke(c, [[320, 310], [318, 352]], ink, 11, 2, 3);
+    // a raised oar
+    roughStroke(c, [[380, 350], [452, 250]], hull, 4, 2, 3);
+    grain(c, 512, 300, '#776', 0.05);
+    const tex = toTexture(sk);
+    const lanternTex = makeGlowTexture('rgba(255,190,110,1)');
+    for (const [t, dx, dz, s] of [
+      [0.34, -11, -8, 3.2],
+      [0.55, 9.5, -12, 2.7],
+      [0.66, -14, -18, 2.4],
+    ] as const) {
+      const boat = makeFlat(tex, s, s, { opacity: 0.94 });
+      at(t);
+      boat.position.set(tmp.x + dx, 1.05 + s * 0.18, tmp.z + dz);
+      boat.rotation.y = dx > 0 ? -0.5 : 0.5;
+      (boat.userData as { phase: number }).phase = Math.random() * Math.PI * 2;
+      fleetBoats.push(boat);
+      group.add(boat);
+      group.add(new GlowPoints({
+        positions: new Float32Array([boat.position.x + s * 0.3, boat.position.y + s * 0.1, boat.position.z + 0.1]),
+        size: 0.85,
+        map: lanternTex,
+        color: '#ffbe6e',
+        opacity: 0.5,
+        maxPx: 22,
+      }).points);
+    }
+    ctx.rig.addPOI({ t: a + (b - a) * 0.53, span: 0.024, target: fleetBoats[1].position.clone(), strength: 0.45 });
+  }
+
+  // ---- Nico over the strait ----------------------------------------------------------
+  // "So few. So proud. So emotional. Hello, Clancy." — at the plaque beat a
+  // hooded head and shoulders stand in the fog above the water, far too tall,
+  // there and then not.
+  let nicoMat: THREE.MeshBasicMaterial;
+  {
+    const sk = makeSketch(1024);
+    const c = sk.ctx;
+    const ink = '#4a3037';
+    // shoulders spanning the frame, hood a black hollow
+    roughStroke(c, [[80, 1000], [150, 620], [330, 470], [430, 300], [512, 260], [600, 306], [690, 480], [880, 640], [950, 1000]], ink, 12, 5, 9);
+    hatchFill(c, 200, 470, 640, 520, '#120a0d', 9, 0.18, 6);
+    roughCircle(c, 512, 350, 64, '#050304', 10, 4, 5);
+    // the faintest red rim where the city light catches the hood
+    roughStroke(c, [[440, 292], [512, 262], [592, 300]], '#7e1815', 6, 2, 5);
+    grain(c, 1024, 900, '#534', 0.07);
+    const nico = makeFlat(toTexture(sk), 30, 30, { opacity: 0 });
+    at(0.87);
+    nico.position.set(tmp.x - 6, 11, tmp.z - 26);
+    nico.rotation.y = 0.16;
+    nicoMat = nico.material as THREE.MeshBasicMaterial;
+    group.add(nico);
+    ctx.rig.addPOI({ t: 0.828, span: 0.02, target: nico.position.clone().setY(8), strength: 0.55 });
   }
 
   // ---- red envelopes ------------------------------------------------------------------
@@ -339,9 +445,19 @@ export const clancy: ActBuilder = (ctx) => {
 
   return {
     group,
-    update(_local, _dt, elapsed) {
+    update(_local, _dt, elapsed, global) {
       spray.update(elapsed);
       waterMat.uniforms.uTime.value = elapsed;
+      // Nico surfaces in the fog only around "Hello, Clancy." — a presence
+      // you register, then lose again
+      nicoMat.opacity =
+        smoothstep(0.812, 0.828, global) * (1 - smoothstep(0.838, 0.852, global)) * 0.85;
+      // the fleet rides the same swell as your boat
+      for (const fb of fleetBoats) {
+        const phase = (fb.userData as { phase: number }).phase;
+        fb.position.y += Math.sin(elapsed * 0.7 + phase) * 0.0012;
+        fb.rotation.z = Math.sin(elapsed * 0.55 + phase) * 0.035;
+      }
       const fog = ctx.scene.fog as THREE.Fog;
       (waterMat.uniforms.uFogColor.value as THREE.Color).copy(fog.color);
       waterMat.uniforms.uFogNear.value = fog.near;

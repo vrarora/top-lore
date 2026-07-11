@@ -159,7 +159,7 @@ export const PLAQUES: Plaque[] = [
   // ---- ACT 07 — BREACH ----
   {
     t: 0.878,
-    eyebrow: 'SEPTEMBER 2025 · THE FINALE',
+    eyebrow: 'BREACH · SEPTEMBER 2025 · THE FINALE',
     body: 'In the tower, every failed escape looks back at you with glowing eyes. Nico snaps Clancy’s antlers. Dying, Clancy performs one final seizing. He pours himself into Nico.',
     align: 'left',
   },
@@ -178,7 +178,7 @@ export const PLAQUES: Plaque[] = [
   {
     t: 0.972,
     eyebrow: '“INTENTIONS”',
-    body: 'The final track of the final album is “Truce”, the first era’s promise, played in reverse. The story ends where it began: stay alive.',
+    body: 'The final track of Breach, the final album, is “Truce”, the first era’s promise, played in reverse. The story ends where it began: stay alive.',
     align: 'center',
   },
 ];
@@ -186,6 +186,11 @@ export const PLAQUES: Plaque[] = [
 /** The epilogue card content (rendered by the overlay at journey's end). */
 export const EPILOGUE = {
   title: 'EAST IS UP',
-  line: 'The cycle turns. Somewhere in Trench, a torch is lit.',
+  line: 'The city stands. The compass still lies. But out in the dark, a torch has already answered.',
   action: 'TRY AGAIN',
+  credit: [
+    'ASSEMBLED IN THE WILDERNESS BY ONE OF THE FEW · UNSANCTIONED BY THE SACRED MUNICIPALITY',
+    'THE STORY AND ITS SONGS BELONG TO TWENTY ONE PILOTS · DMAORG.INFO',
+    'VIOLATION FORGIVEN · YOU WERE NEVER HERE',
+  ],
 };

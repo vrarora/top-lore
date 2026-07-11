@@ -281,21 +281,23 @@
 }
 #epilogue.visible { opacity: 1; pointer-events: auto; }
 .epilogue-inner { text-align: center; padding: 0 24px; }
-/* the epilogue always sits inside the finale's light — dark ink, fixed */
+/* the epilogue sits in the finale's darkness — bone ink over the night,
+   the lit torch burning behind the card */
 .epilogue-title {
   font-family: var(--font-display);
   font-weight: 900;
   font-stretch: 118%;
   font-size: clamp(42px, 9vw, 96px);
   letter-spacing: 0.08em;
-  color: #221317;
+  color: #ece5d8;
   margin-bottom: 18px;
 }
 .epilogue-line {
   font-family: var(--font-type);
   font-size: 15px;
-  color: rgba(34, 19, 23, 0.72);
-  margin-bottom: 44px;
+  color: rgba(236, 229, 216, 0.68);
+  max-width: 46ch;
+  margin: 0 auto 44px;
 }
 .epilogue-btn {
   font-family: var(--font-mono);
@@ -322,7 +324,7 @@
   font-size: 9.5px;
   letter-spacing: 0.2em;
   line-height: 2;
-  color: rgba(34, 19, 23, 0.55);
+  color: rgba(236, 229, 216, 0.42);
 }
 
 /* ================= cursor ================= */

@@ -41,10 +41,7 @@ export class Overlay {
         <div class="epilogue-title">${EPILOGUE.title}</div>
         <div class="epilogue-line">${EPILOGUE.line}</div>
         <button class="epilogue-btn" type="button">${EPILOGUE.action}</button>
-        <div class="epilogue-credit">
-          A FAN-MADE ARCHIVE · LORE BY TWENTY ONE PILOTS / DMAORG.INFO<br/>
-          30-SECOND PREVIEWS COURTESY OF THE ITUNES SEARCH API
-        </div>
+        <div class="epilogue-credit">${EPILOGUE.credit.join('<br/>')}</div>
       </div>
     `;
     root.appendChild(this.epilogue);

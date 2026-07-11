@@ -126,6 +126,11 @@ export class Drift {
   update(elapsed: number): void {
     this.mat.uniforms.uTime.value = elapsed;
   }
+
+  /** Drive visibility from a story beat (e.g. the seizing stream). */
+  set opacity(v: number) {
+    this.mat.uniforms.uOpacity.value = v;
+  }
 }
 
 export interface GlowPointsOptions {
