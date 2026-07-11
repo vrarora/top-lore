@@ -1,41 +1,47 @@
 import * as THREE from 'three';
 import type { ActBuilder } from './Act';
-import { makeSketch, roughStroke, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
-import { Drift } from '../lib/particles';
+import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
+import { Drift, GlowPoints } from '../lib/particles';
 
 /**
  * ACT 01 — VESSEL (2009–2015). The basement years.
  * A pale, bright room: a constellation of hanging lightbulbs, a monumental
- * charcoal upright piano, and pages of the first songs drifting like the
- * Paper Chamber. The journey begins in daylight.
+ * charcoal upright piano facing a drum kit — the two instruments that started
+ * it — and pages of the first songs drifting like the Paper Chamber.
  */
 export const vessel: ActBuilder = (ctx) => {
   const group = new THREE.Group();
   const tmp = new THREE.Vector3();
   const [a, b] = ctx.def.range;
   const at = (t: number) => ctx.pathAt(a + (b - a) * t, tmp);
+  const ink = '#26221c';
 
   // ---- hanging lightbulbs -------------------------------------------------
-  const BULBS = ctx.quality.isTouch ? 46 : 72;
-  const bulbGeo = new THREE.SphereGeometry(0.055, 10, 8);
-  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false });
+  // Clustered in loose canopies above eye level; every wire ends in a bulb.
+  const BULBS = ctx.quality.isTouch ? 40 : 60;
+  const bulbGeo = new THREE.SphereGeometry(0.05, 10, 8);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffdca6', toneMapped: false });
   const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, BULBS);
   const wirePts: number[] = [];
   const glowPos = new Float32Array(BULBS * 3);
+  const glowSize = new Float32Array(BULBS);
   const m4 = new THREE.Matrix4();
 
   for (let i = 0; i < BULBS; i++) {
     const t = i / BULBS;
-    at(t * 1.05 - 0.02);
-    const x = tmp.x + randRange(-7, 7);
-    const y = randRange(1.0, 4.6);
-    const z = tmp.z + randRange(-4, 4);
+    at(t * 0.98);
+    // two loose rows flanking the walk, denser near the piano beat
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = tmp.x + side * randRange(1.6, 6.5);
+    const y = randRange(2.3, 4.8);
+    const z = tmp.z + randRange(-3, 3);
     m4.setPosition(x, y, z);
     bulbs.setMatrixAt(i, m4);
-    wirePts.push(x, y + 0.05, z, x, y + 9, z);
+    wirePts.push(x, y + 0.04, z, x, y + 11, z);
     glowPos[i * 3] = x;
     glowPos[i * 3 + 1] = y;
     glowPos[i * 3 + 2] = z;
+    glowSize[i] = randRange(0.5, 0.85);
   }
   bulbs.instanceMatrix.needsUpdate = true;
   group.add(bulbs);
@@ -44,59 +50,109 @@ export const vessel: ActBuilder = (ctx) => {
   wireGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wirePts), 3));
   const wires = new THREE.LineSegments(
     wireGeo,
-    new THREE.LineBasicMaterial({ color: '#6f6a5e', transparent: true, opacity: 0.35 }),
+    new THREE.LineBasicMaterial({ color: '#6f6a5e', transparent: true, opacity: 0.3 }),
   );
   group.add(wires);
 
-  const glowGeo = new THREE.BufferGeometry();
-  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
-  const glowMat = new THREE.PointsMaterial({
+  const glows = new GlowPoints({
+    positions: glowPos,
+    size: glowSize,
     map: makeGlowTexture('rgba(255,214,150,1)'),
     color: '#ffca7d',
-    size: 1.1,
-    transparent: true,
     opacity: 0.85,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    sizeAttenuation: true,
+    maxPx: 30,
   });
-  const glows = new THREE.Points(glowGeo, glowMat);
-  group.add(glows);
+  group.add(glows.points);
 
   // ---- the monumental piano ----------------------------------------------
   const sk = makeSketch(1024);
-  const { ctx: c } = sk;
-  const ink = '#26221c';
-  // body
-  roughStroke(c, [[150, 180], [880, 180], [880, 800], [150, 800], [150, 180]], ink, 10, 4, 5);
-  hatchFill(c, 170, 200, 690, 380, ink, 14, -0.5, 2.5);
-  // keyboard shelf
-  roughStroke(c, [[110, 620], [920, 620]], ink, 9, 3, 4);
-  roughStroke(c, [[110, 700], [920, 700]], ink, 9, 3, 4);
-  roughStroke(c, [[110, 620], [110, 700]], ink, 8, 3, 4);
-  roughStroke(c, [[920, 620], [920, 700]], ink, 8, 3, 4);
-  // white key separations
-  for (let x = 130; x < 910; x += 26) {
-    roughStroke(c, [[x, 624], [x, 696]], ink, 2.4, 1, 1.6);
+  {
+    const c = sk.ctx;
+    // body
+    roughStroke(c, [[150, 250], [880, 250], [880, 820], [150, 820], [150, 250]], ink, 10, 4, 4);
+    // top lid, slightly proud
+    roughStroke(c, [[128, 248], [900, 248]], ink, 12, 3, 3);
+    // upper panel hatched — clipped inside the body so nothing leaks
+    c.save();
+    c.beginPath();
+    c.rect(168, 270, 694, 320);
+    c.clip();
+    hatchFill(c, 160, 260, 710, 340, ink, 13, -0.5, 2.5);
+    c.restore();
+    // sheet music on the stand
+    c.globalAlpha = 0.92;
+    c.fillStyle = '#e7e1d2';
+    c.fillRect(438, 320, 168, 120);
+    c.globalAlpha = 1;
+    for (let y = 340; y < 425; y += 16) {
+      roughStroke(c, [[450, y], [594 - randRange(0, 30), y + randRange(-2, 2)]], '#5a5347', 2, 1, 1.4);
+    }
+    // keyboard shelf
+    roughStroke(c, [[118, 612], [906, 612]], ink, 9, 3, 3);
+    roughStroke(c, [[118, 700], [906, 700]], ink, 9, 3, 3);
+    roughStroke(c, [[118, 612], [118, 700]], ink, 8, 3, 3);
+    roughStroke(c, [[906, 612], [906, 700]], ink, 8, 3, 3);
+    for (let x = 136; x < 896; x += 26) {
+      roughStroke(c, [[x, 617], [x, 695]], ink, 2.2, 1, 1.4);
+    }
+    for (let x = 136, i = 0; x < 870; x += 26, i++) {
+      if (i % 7 === 2 || i % 7 === 6) continue;
+      c.globalAlpha = 0.85;
+      c.fillStyle = ink;
+      c.fillRect(x + 17, 615, 14, 46);
+    }
+    c.globalAlpha = 1;
+    // legs + pedals
+    roughStroke(c, [[190, 820], [190, 930]], ink, 12, 3, 3);
+    roughStroke(c, [[840, 820], [840, 930]], ink, 12, 3, 3);
+    roughStroke(c, [[480, 820], [474, 900]], ink, 6, 2, 2);
+    roughStroke(c, [[540, 820], [546, 900]], ink, 6, 2, 2);
+    grain(c, sk.size, 1200, '#3a332a', 0.05);
   }
-  // black keys
-  for (let x = 130, i = 0; x < 884; x += 26, i++) {
-    if (i % 7 === 2 || i % 7 === 6) continue;
-    c.globalAlpha = 0.85;
-    c.fillStyle = ink;
-    c.fillRect(x + 18, 622, 14, 44);
-  }
-  c.globalAlpha = 1;
-  // legs
-  roughStroke(c, [[190, 800], [190, 930]], ink, 12, 3, 4);
-  roughStroke(c, [[840, 800], [840, 930]], ink, 12, 3, 4);
-  grain(c, sk.size, 1400, '#3a332a', 0.05);
-  const piano = makeFlat(toTexture(sk), 12, 12, { opacity: 0.94 });
+  const piano = makeFlat(toTexture(sk), 9.5, 9.5, { opacity: 0.94 });
   at(0.42);
-  piano.position.set(tmp.x - 10.5, 5.6, tmp.z - 6);
-  piano.rotation.y = 0.5;
+  piano.position.set(tmp.x - 7.2, 4.2, tmp.z - 7);
+  piano.rotation.y = 0.42;
   group.add(piano);
-  ctx.rig.addPOI({ t: a + (b - a) * 0.4, span: 0.02, target: piano.position.clone(), strength: 0.55 });
+  ctx.rig.addPOI({ t: a + (b - a) * 0.4, span: 0.022, target: piano.position.clone(), strength: 0.55 });
+
+  // ---- the drum kit, across the aisle --------------------------------------
+  {
+    const dk = makeSketch(1024);
+    const c = dk.ctx;
+    // floor line
+    roughStroke(c, [[100, 930], [940, 930]], ink, 6, 2, 4);
+    // kick drum
+    roughCircle(c, 500, 690, 220, ink, 10, 4, 5);
+    roughCircle(c, 500, 690, 200, ink, 5, 2, 4);
+    c.save();
+    c.beginPath();
+    c.arc(500, 690, 196, 0, Math.PI * 2);
+    c.clip();
+    hatchFill(c, 290, 480, 200, 420, ink, 15, -0.7, 2.2);
+    c.restore();
+    roughCircle(c, 500, 690, 52, ink, 5, 3, 4);
+    // snare, stage right
+    roughStroke(c, [[706, 520], [850, 520]], ink, 7, 3, 3);
+    roughStroke(c, [[700, 560], [856, 560]], ink, 7, 3, 3);
+    roughStroke(c, [[706, 520], [700, 560]], ink, 6, 2, 2);
+    roughStroke(c, [[850, 520], [856, 560]], ink, 6, 2, 2);
+    roughStroke(c, [[778, 560], [778, 930]], ink, 5, 2, 3);
+    // hi-hat, stage left
+    roughStroke(c, [[160, 420], [380, 408]], ink, 6, 3, 3);
+    roughStroke(c, [[168, 442], [372, 434]], ink, 5, 2, 3);
+    roughStroke(c, [[270, 442], [270, 930]], ink, 5, 2, 3);
+    // crash cymbal, high
+    roughStroke(c, [[700, 250], [930, 236]], ink, 6, 3, 3);
+    roughStroke(c, [[816, 250], [816, 510]], ink, 4, 2, 3);
+    grain(c, 1024, 900, '#3a332a', 0.05);
+    // across the aisle from the piano — the basement rehearsal pair
+    const drums = makeFlat(toTexture(dk), 5, 5, { opacity: 0.94 });
+    at(0.44);
+    drums.position.set(tmp.x + 6.6, 2.4, tmp.z - 5);
+    drums.rotation.y = -0.48;
+    group.add(drums);
+  }
 
   // ---- drifting pages ------------------------------------------------------
   const pageSk = makeSketch(256);
@@ -116,15 +172,17 @@ export const vessel: ActBuilder = (ctx) => {
   }
   grain(pc, 256, 300, '#8a8272', 0.06);
   const pageTex = toTexture(pageSk);
-  const PAGES = ctx.quality.isTouch ? 28 : 44;
+  const PAGES = ctx.quality.isTouch ? 26 : 40;
   const pageGeo = new THREE.PlaneGeometry(0.42, 0.56);
   const pageMat = new THREE.MeshBasicMaterial({ map: pageTex, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
   const pages = new THREE.InstancedMesh(pageGeo, pageMat, PAGES);
   const pageSeeds: { base: THREE.Vector3; rot: THREE.Euler; spin: number }[] = [];
   const q = new THREE.Quaternion();
   for (let i = 0; i < PAGES; i++) {
-    at(randRange(0.62, 1.06));
-    const base = new THREE.Vector3(tmp.x + randRange(-5, 5), randRange(0.8, 4.2), tmp.z + randRange(-3, 3));
+    // second half of the room only — they must not litter the next act
+    at(randRange(0.55, 0.92));
+    const side = Math.random() > 0.5 ? 1 : -1;
+    const base = new THREE.Vector3(tmp.x + side * randRange(1.4, 5.5), randRange(1.0, 4.2), tmp.z + randRange(-3, 3));
     const rot = new THREE.Euler(randRange(-0.8, 0.8), randRange(0, Math.PI * 2), randRange(-0.5, 0.5));
     pageSeeds.push({ base, rot, spin: randRange(0.08, 0.3) * (Math.random() > 0.5 ? 1 : -1) });
     q.setFromEuler(rot);
@@ -141,10 +199,11 @@ export const vessel: ActBuilder = (ctx) => {
     box: { x: 26, y: 9, z: 90 },
     center: new THREE.Vector3(tmp.x, 3, tmp.z),
     color: '#fff3dc',
-    size: [0.4, 1.1],
+    size: [0.3, 0.8],
     velocity: new THREE.Vector3(0.06, 0.02, 0.04),
     wander: 0.5,
-    opacity: 0.5,
+    opacity: 0.45,
+    maxPx: 10,
   });
   group.add(dust.points);
 
@@ -165,7 +224,7 @@ export const vessel: ActBuilder = (ctx) => {
       }
       pages.instanceMatrix.needsUpdate = true;
       // bulbs shimmer
-      glowMat.opacity = 0.78 + Math.sin(elapsed * 2.3) * 0.06;
+      glows.opacity = 0.8 + Math.sin(elapsed * 2.3) * 0.06;
     },
   };
 };

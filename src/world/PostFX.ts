@@ -38,9 +38,14 @@ const gradeFrag = /* glsl */ `
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 c = inputColor.rgb * uTint;
     float d = distance(uv, vec2(0.5));
-    c *= 1.0 - uVignette * smoothstep(0.32, 0.88, d);
-    float g = gHash(uv * vec2(1287.0, 718.0) + fract(uTime) * vec2(17.13, 23.71)) - 0.5;
-    c += g * uGrain;
+    c *= 1.0 - uVignette * smoothstep(0.30, 0.92, d);
+    // film grain: ~2-device-px cells, luminance-shaped — it lives in the
+    // midtones and spares deep shadow, so voids stay velvet instead of static
+    vec2 cell = floor(uv * resolution * 0.5);
+    float g = gHash(cell + floor(fract(uTime) * 24.0) * vec2(17.13, 23.71)) - 0.5;
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    float shape = smoothstep(0.015, 0.16, lum) * (1.0 - 0.6 * smoothstep(0.45, 1.0, lum));
+    c += g * uGrain * shape;
     outputColor = vec4(c, inputColor.a);
   }
 `;
@@ -54,7 +59,7 @@ class GradeEffect extends Effect {
         ['uTime', new THREE.Uniform(0)],
         ['uTint', new THREE.Uniform(new THREE.Color(1, 1, 1))],
         ['uGlitch', new THREE.Uniform(0)],
-        ['uVignette', new THREE.Uniform(0.55)],
+        ['uVignette', new THREE.Uniform(0.44)],
       ]),
     });
   }

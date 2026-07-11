@@ -75,7 +75,9 @@ export function buildTitles(scene: THREE.Scene, rig: CameraRig): void {
     const style = STYLES[act.id];
     if (!style) continue;
     const [a, b] = act.range;
-    const t = a + (b - a) * 0.09;
+    // Trench's title hangs deeper in the valley — the crest belongs to the
+    // "EAST IS UP" margin note and the torch vista, not to signage.
+    const t = a + (b - a) * (act.id === 'trench' ? 0.22 : 0.09);
     rig.getPointAt(t, tmp);
     rig.getPointAt(Math.min(t + 0.02, 1), ahead);
 

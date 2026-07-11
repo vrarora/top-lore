@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ActBuilder } from './Act';
-import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, randRange } from '../lib/sketch';
-import { Drift } from '../lib/particles';
+import { makeSketch, roughStroke, roughCircle, hatchFill, grain, toTexture, makeFlat, makeGlowTexture, randRange } from '../lib/sketch';
+import { Drift, GlowPoints } from '../lib/particles';
 import { window01 } from '../../core/math';
 import { fogFadeGlsl, fogUniforms, syncFog } from '../lib/shaderFog';
 
@@ -135,20 +135,22 @@ export const blurryface: ActBuilder = (ctx) => {
     }
     grain(c, 1024, 900, '#555', 0.05);
   }
-  const nineFlat = makeFlat(toTexture(nine), 8.5, 8.5, { opacity: 0.97 });
-  at(0.38);
-  nineFlat.position.set(tmp.x - 8.2, 4.6, tmp.z - 5);
-  nineFlat.rotation.y = 0.55;
+  // Framed dead-on at the "My name's Blurryface" beat: the camera walks up
+  // to the album grid instead of glimpsing it at the screen edge.
+  const nineFlat = makeFlat(toTexture(nine), 7.5, 7.5, { opacity: 0.97 });
+  at(0.43);
+  nineFlat.position.set(tmp.x - 4.4, 4.1, tmp.z - 9);
+  nineFlat.rotation.y = 0.3;
   group.add(nineFlat);
-  ctx.rig.addPOI({ t: a + (b - a) * 0.36, span: 0.024, target: nineFlat.position.clone(), strength: 0.55 });
+  ctx.rig.addPOI({ t: a + (b - a) * 0.41, span: 0.03, target: nineFlat.position.clone(), strength: 0.6 });
 
   // one lone monumental red circle deeper in the void
   const lone = makeSketch(512);
   roughCircle(lone.ctx, 256, 256, 172, RED, 16, 6, 7);
   grain(lone.ctx, 512, 500, RED, 0.05);
-  const loneFlat = makeFlat(toTexture(lone), 12, 12, { emissive: true });
-  at(0.55);
-  loneFlat.position.set(tmp.x + 7.4, 5.4, tmp.z - 8);
+  const loneFlat = makeFlat(toTexture(lone), 11, 11, { emissive: true });
+  at(0.58);
+  loneFlat.position.set(tmp.x + 5.8, 5.2, tmp.z - 8);
   group.add(loneFlat);
   const circleMeshes = [nineFlat, loneFlat];
 
@@ -172,17 +174,17 @@ export const blurryface: ActBuilder = (ctx) => {
     // faint red ring behind the head
     roughCircle(c, 512, 330, 260, RED, 6, 3, 10);
     grain(c, 1024, 1600, '#777', 0.05);
-    const fig = makeFlat(toTexture(sk), 9, 9, { opacity: 0.96 });
-    at(0.76);
-    fig.position.set(tmp.x + 7.6, 4.4, tmp.z - 6);
-    fig.rotation.y = -0.5;
+    const fig = makeFlat(toTexture(sk), 10, 10, { opacity: 0.96 });
+    at(0.78);
+    fig.position.set(tmp.x + 5.2, 4.6, tmp.z - 8);
+    fig.rotation.y = -0.35;
     group.add(fig);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.7, span: 0.022, target: fig.position.clone(), strength: 0.55 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.74, span: 0.026, target: fig.position.clone(), strength: 0.6 });
   }
 
   // ---- red static walls -----------------------------------------------------
   const staticMats: THREE.ShaderMaterial[] = [];
-  const WALLS = 5;
+  const WALLS = 4;
   for (let i = 0; i < WALLS; i++) {
     const mat = new THREE.ShaderMaterial({
       vertexShader: staticVert,
@@ -192,16 +194,18 @@ export const blurryface: ActBuilder = (ctx) => {
       uniforms: {
         uTime: { value: Math.random() * 10 },
         uColor: { value: new THREE.Color(RED) },
-        uIntensity: { value: 0.75 },
+        uIntensity: { value: 0.6 },
         ...fogUniforms(),
       },
     });
     staticMats.push(mat);
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), mat);
-    at(0.12 + i * 0.18);
+    at(0.16 + i * 0.2);
     const side = i % 2 === 0 ? -1 : 1;
-    wall.position.set(tmp.x + side * randRange(7, 10), randRange(2.4, 4.4), tmp.z);
-    wall.rotation.y = side * -0.9 + randRange(-0.2, 0.2);
+    // pushed wide and angled toward the path so they read as walls of
+    // interference in the distance, never as bright slivers at the frame edge
+    wall.position.set(tmp.x + side * randRange(9.5, 12), randRange(2.6, 4.2), tmp.z - 2);
+    wall.rotation.y = side * -0.7 + randRange(-0.15, 0.15);
     wall.renderOrder = 3;
     group.add(wall);
   }
@@ -235,25 +239,38 @@ export const blurryface: ActBuilder = (ctx) => {
     grain(c, 1024, 1200, '#666', 0.05);
     const car = makeFlat(toTexture(sk), 10, 10, { opacity: 0.97 });
     at(0.94);
-    car.position.set(tmp.x - 5.4, 3.4, tmp.z - 4);
-    car.rotation.y = 0.55;
+    car.position.set(tmp.x - 4.6, 3.4, tmp.z - 6);
+    car.rotation.y = 0.42;
     group.add(car);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.92, span: 0.02, target: car.position.clone(), strength: 0.5 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.9, span: 0.024, target: car.position.clone(), strength: 0.55 });
+
+    // firelight pooled beneath the burning car
+    const fireGlow = new GlowPoints({
+      positions: new Float32Array([car.position.x, car.position.y - 2.2, car.position.z + 0.3]),
+      size: 5.5,
+      map: makeGlowTexture('rgba(255,122,26,1)'),
+      color: '#ff7a1a',
+      opacity: 0.5,
+      maxPx: 130,
+    });
+    group.add(fireGlow.points);
+    group.userData.fireGlow = fireGlow;
   }
 
   // ---- embers ----------------------------------------------------------------
   at(0.6);
   const embers = new Drift({
-    count: ctx.quality.isTouch ? 130 : 220,
+    count: ctx.quality.isTouch ? 120 : 200,
     box: { x: 24, y: 10, z: 80 },
     center: new THREE.Vector3(tmp.x, 4, tmp.z),
     color: RED,
     color2: '#ff7a1a',
-    size: [0.5, 1.4],
+    size: [0.4, 1.0],
     velocity: new THREE.Vector3(0.1, 0.55, 0),
     wander: 0.7,
-    opacity: 0.8,
+    opacity: 0.75,
     additive: true,
+    maxPx: 14,
   });
   group.add(embers.points);
 
@@ -269,8 +286,11 @@ export const blurryface: ActBuilder = (ctx) => {
         circleMeshes[i].scale.setScalar(s);
         circleMeshes[i].rotation.z = Math.sin(elapsed * 0.15 + i) * 0.08;
       }
+      // car firelight flickers
+      const fireGlow = group.userData.fireGlow as GlowPoints;
+      fireGlow.opacity = (0.42 + Math.sin(elapsed * 9.7) * 0.07 + Math.sin(elapsed * 23.3) * 0.04) * window01(local, 0.72, 1.1, 0.2);
       // strongest interference at the deepest point of the act
-      ctx.post.glitch += window01(local, 0.15, 0.95, 0.25) * 0.35;
+      ctx.post.glitch += window01(local, 0.15, 0.95, 0.25) * 0.28;
     },
   };
 };

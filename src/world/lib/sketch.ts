@@ -126,15 +126,24 @@ export function toTexture(sk: Sketch): THREE.CanvasTexture {
   return tex;
 }
 
-/** Soft radial glow sprite texture (bulbs, torches, halos). */
-export function makeGlowTexture(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)', size = 128): THREE.CanvasTexture {
+/**
+ * Radial glow sprite: hot core, fast falloff, long faint skirt. The falloff
+ * curve is what separates "light source" from "bokeh blob" — the old fat
+ * gradient read as out-of-focus slop.
+ */
+export function makeGlowTexture(inner = 'rgba(255,255,255,1)', _outer = 'rgba(255,255,255,0)', size = 128): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
+  const rgb = inner.match(/rgba?\(([^)]+)\)/)?.[1].split(',').slice(0, 3).join(',') ?? '255,255,255';
+  const stop = (a: number) => `rgba(${rgb},${a})`;
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, inner);
-  g.addColorStop(0.35, inner.replace(/[\d.]+\)$/, '0.5)'));
-  g.addColorStop(1, outer);
+  g.addColorStop(0.0, stop(1));
+  g.addColorStop(0.08, stop(0.9));
+  g.addColorStop(0.2, stop(0.42));
+  g.addColorStop(0.4, stop(0.13));
+  g.addColorStop(0.7, stop(0.03));
+  g.addColorStop(1.0, stop(0));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(c);

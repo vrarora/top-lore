@@ -77,7 +77,7 @@ export const PLAQUES: Plaque[] = [
     align: 'right',
   },
   {
-    t: 0.415,
+    t: 0.408,
     eyebrow: 'HANDWRITTEN IN THE MARGIN',
     title: 'EAST IS UP',
     body: 'West wall blocked. The compass lies. Climb.',
@@ -86,10 +86,10 @@ export const PLAQUES: Plaque[] = [
 
   // ---- ACT 04 — TRENCH ----
   {
-    t: 0.445,
+    t: 0.452,
     quote: 'I’ve made it out. I feel weightless. I am out here and I am very alive.',
     cite: 'Clancy’s first note from Trench — 018 07MOON 08',
-    align: 'left',
+    align: 'right',
   },
   {
     t: 0.478,

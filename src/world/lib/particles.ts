@@ -16,6 +16,9 @@ export interface DriftOptions {
   opacity?: number;
   /** If true, particles render additively (embers, sparks). */
   additive?: boolean;
+  /** On-screen size ceiling in CSS px — keeps near particles from ballooning
+   * into bokeh blobs. */
+  maxPx?: number;
 }
 
 const vert = /* glsl */ `
@@ -24,6 +27,7 @@ const vert = /* glsl */ `
   uniform vec3 uVelocity;
   uniform float uWander;
   uniform float uPixelRatio;
+  uniform float uMaxPx;
   attribute float aSeed;
   attribute float aSize;
   attribute vec3 aMix;
@@ -42,11 +46,14 @@ const vert = /* glsl */ `
 
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = aSize * uPixelRatio * (120.0 / -mv.z);
-    // fade near box edges so wrapping never pops
+    float depth = -mv.z;
+    // clamped: distant particles attenuate normally, near ones never balloon
+    gl_PointSize = min(aSize * (120.0 / depth), uMaxPx) * uPixelRatio;
+    // fade near box edges so wrapping never pops, and fade out as a particle
+    // crosses the camera so nothing smears across the lens
     vec3 edge = abs(p) / (uBox * 0.5);
     float e = max(edge.x, max(edge.y, edge.z));
-    vFade = smoothstep(1.0, 0.82, e);
+    vFade = smoothstep(1.0, 0.82, e) * smoothstep(0.8, 2.4, depth);
     vMix = aMix;
   }
 `;
@@ -104,6 +111,7 @@ export class Drift {
         uVelocity: { value: opts.velocity },
         uWander: { value: opts.wander ?? 0.4 },
         uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
+        uMaxPx: { value: opts.maxPx ?? 20 },
         uColor: { value: new THREE.Color(opts.color) },
         uColor2: { value: new THREE.Color(opts.color2 ?? opts.color) },
         uOpacity: { value: opts.opacity ?? 0.8 },
@@ -117,5 +125,80 @@ export class Drift {
 
   update(elapsed: number): void {
     this.mat.uniforms.uTime.value = elapsed;
+  }
+}
+
+export interface GlowPointsOptions {
+  /** World positions, xyz-interleaved. */
+  positions: Float32Array;
+  /** Per-point world sizes; scalar applies to all. */
+  size: number | Float32Array;
+  map: THREE.Texture;
+  color: string;
+  opacity?: number;
+  /** On-screen ceiling in CSS px (default 34). */
+  maxPx?: number;
+}
+
+const glowVert = /* glsl */ `
+  uniform float uPixelRatio;
+  uniform float uMaxPx;
+  attribute float aSize;
+  varying float vFade;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float depth = -mv.z;
+    gl_PointSize = min(aSize * (120.0 / depth), uMaxPx) * uPixelRatio;
+    vFade = smoothstep(0.8, 2.6, depth);
+  }
+`;
+
+const glowFrag = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying float vFade;
+  void main() {
+    float a = texture2D(uMap, gl_PointCoord).a * uOpacity * vFade;
+    if (a < 0.003) discard;
+    gl_FragColor = vec4(uColor, a);
+  }
+`;
+
+/**
+ * Static additive glow sprites (bulb halos, neon pools) with a hard on-screen
+ * size ceiling — the fix for near-camera bokeh blobs.
+ */
+export class GlowPoints {
+  readonly points: THREE.Points;
+  readonly material: THREE.ShaderMaterial;
+
+  constructor(opts: GlowPointsOptions) {
+    const count = opts.positions.length / 3;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(opts.positions, 3));
+    const sizes = typeof opts.size === 'number' ? new Float32Array(count).fill(opts.size) : opts.size;
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: glowVert,
+      fragmentShader: glowFrag,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uPixelRatio: { value: Math.min(devicePixelRatio, 2) },
+        uMaxPx: { value: opts.maxPx ?? 34 },
+        uMap: { value: opts.map },
+        uColor: { value: new THREE.Color(opts.color) },
+        uOpacity: { value: opts.opacity ?? 0.8 },
+      },
+    });
+    this.points = new THREE.Points(geo, this.material);
+    this.points.frustumCulled = false;
+  }
+
+  set opacity(v: number) {
+    this.material.uniforms.uOpacity.value = v;
   }
 }
