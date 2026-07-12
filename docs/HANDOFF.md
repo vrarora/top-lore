@@ -590,6 +590,8 @@ This project is a node on the user's portfolio playground
   title **"Tøp Løre"** (renamed from "East Is Up" at the user's request; the
   slug/id/URLs stay `east-is-up`), index `0921` (september + twenty-one),
   category "Walking museum", home `[0.48, 0.16]`, landscape preview 960×600.
+  **Live**: portfolio commits `b8b5ae2` + `d42866f` are pushed to
+  `origin/main`, so the node is deployed on the production portfolio.
 - **Live build**: `~/portfolio/public/labs/east-is-up/` — built by
   `node scripts/build-labs.mjs east-is-up`, which **clones this repo from
   GitHub** and runs `vite build --base=/labs/east-is-up/`. Push to `main`
