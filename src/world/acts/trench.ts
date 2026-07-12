@@ -277,20 +277,25 @@ export const trench: ActBuilder = (ctx) => {
   }
 
   // ---- the bandito camp ---------------------------------------------------------------
+  // On solid valley floor at the recapture beat — past local ~0.9 the terrain
+  // is already melting toward the pink room, and an ungrounded tent there
+  // reads as a random triangle floating on the hillside.
   {
     const campGroup = new THREE.Group();
-    at(0.93);
-    const cx = tmp.x - 6;
+    at(0.84);
+    const cx = tmp.x - 5;
     const cz = tmp.z - 2;
-    const cy = 0.2;
-    // tents: rough triangles
+    const cy = Math.max(heightAt(cx, cz), 0);
+    // tents: rough triangles, each footed on the terrain where it stands
     for (let i = 0; i < 3; i++) {
       const sk = makeSketch(256);
       const c = sk.ctx;
       roughStroke(c, [[40, 220], [128, 40], [216, 220], [40, 220]], '#cfc7ae', 7, 3, 5);
       hatchFill(c, 60, 100, 140, 116, '#3d3a2a', 10, 0.9, 4);
       const tent = makeFlat(toTexture(sk), 2.2, 2.2, { opacity: 0.95 });
-      tent.position.set(cx + Math.cos(i * 2.1) * 3, cy + 1.1, cz + Math.sin(i * 2.1) * 3);
+      const tx = cx + Math.cos(i * 2.1) * 2.6;
+      const tz = cz + Math.sin(i * 2.1) * 2.6;
+      tent.position.set(tx, Math.max(heightAt(tx, tz), 0) + 0.95, tz);
       tent.rotation.y = randRange(-0.4, 0.4);
       campGroup.add(tent);
     }
@@ -310,7 +315,7 @@ export const trench: ActBuilder = (ctx) => {
       maxPx: 80,
     }).points);
     group.add(campGroup);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.9, span: 0.022, target: new THREE.Vector3(cx, cy + 1, cz), strength: 0.5 });
+    ctx.rig.addPOI({ t: a + (b - a) * 0.82, span: 0.022, target: new THREE.Vector3(cx, cy + 1, cz), strength: 0.5 });
   }
 
   return {

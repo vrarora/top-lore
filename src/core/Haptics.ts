@@ -30,16 +30,16 @@ export type HapticCueName =
   | 'release'; // the breach opens; let go
 
 const PATTERNS: Record<HapticCueName, number[]> = {
-  enter: [35],
-  turn: [24],
-  heartbeat: [40, 110, 62], // lub… dub
-  ignition: [22, 55, 48],
-  crest: [28, 75, 58],
-  torch: [24],
-  knock: [45, 95, 45],
-  snap: [72, 70, 32],
-  seizing: [22, 45, 28, 45, 36, 45, 48, 45, 70],
-  release: [22, 260, 22],
+  enter: [60],
+  turn: [35],
+  heartbeat: [55, 110, 80], // lub… dub
+  ignition: [30, 55, 60],
+  crest: [40, 75, 70],
+  torch: [35],
+  knock: [55, 95, 55],
+  snap: [85, 70, 45],
+  seizing: [30, 45, 38, 45, 48, 45, 60, 45, 85],
+  release: [30, 260, 30],
 };
 
 export interface JourneyCue {
@@ -71,12 +71,30 @@ export class Haptics {
   private switchLabel: HTMLLabelElement | null = null;
   private lastFired = new Map<HapticCueName, number>();
   private lastProgress = 0;
+  /** A pattern the browser refused outside a gesture — retried inside the next real touch. */
+  private pendingPattern: number[] | null = null;
+  /** On-device debug surface (#hdebug): shows driver + every play attempt. */
+  debugEl: HTMLElement | null = null;
+  private plays = 0;
   /** Which driver is live: 'vibrate' | 'switch' | 'none' (for debugging). */
   readonly driver: 'vibrate' | 'switch' | 'none';
 
   constructor(isTouch: boolean) {
     this.enabled = isTouch && typeof window !== 'undefined';
     this.canVibrate = this.enabled && 'vibrate' in navigator;
+    if (this.canVibrate) {
+      // Some Android browsers (Samsung Internet and friends) only honor
+      // vibrate() while a touch is physically down. If a call is refused,
+      // park the pattern and replay it inside the next real touch event.
+      const flush = () => {
+        if (!this.pendingPattern) return;
+        const p = this.pendingPattern;
+        this.pendingPattern = null;
+        try { navigator.vibrate(p); } catch { /* not critical */ }
+      };
+      window.addEventListener('touchstart', flush, { passive: true });
+      window.addEventListener('touchend', flush, { passive: true });
+    }
     if (this.enabled && !this.canVibrate) {
       // iOS: a hidden native switch wrapped in a label; clicking the label
       // toggles the switch, which emits a system haptic tick (Safari 17.4+)
@@ -152,15 +170,28 @@ export class Haptics {
 
   private play(pattern: number[]): void {
     if (this.canVibrate) {
-      try { navigator.vibrate(pattern); } catch { /* not critical */ }
+      let ok = false;
+      try { ok = navigator.vibrate(pattern); } catch { /* not critical */ }
+      if (!ok) this.pendingPattern = pattern; // replay inside the next touch
+      this.report(`vibrate [${pattern.join(',')}] -> ${ok}`);
       return;
     }
-    if (!this.switchLabel) return;
+    if (!this.switchLabel) {
+      this.report('no driver');
+      return;
+    }
     // approximate: one tick at the start of each "on" segment
     let t = 0;
     for (let i = 0; i < pattern.length; i += 2) {
       window.setTimeout(() => { try { this.switchLabel!.click(); } catch { /* ignore */ } }, t);
       t += pattern[i] + (pattern[i + 1] ?? 0);
     }
+    this.report(`switch ticks x${Math.ceil(pattern.length / 2)}`);
+  }
+
+  private report(line: string): void {
+    if (!this.debugEl) return;
+    this.plays += 1;
+    this.debugEl.textContent = `haptics: ${this.driver}\n#${this.plays} ${line}`;
   }
 }

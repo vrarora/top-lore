@@ -68,6 +68,19 @@ async function boot(): Promise<void> {
   const deepLink = Number.parseFloat(hashParams.get('p') ?? '');
   const autoEnter = import.meta.env.DEV && hashParams.has('auto');
 
+  // #hdebug: tiny on-device readout of the haptic driver and every play
+  // attempt (works in production — for testing on a real phone)
+  if (hashParams.has('hdebug')) {
+    const dbg = document.createElement('div');
+    dbg.style.cssText =
+      'position:fixed;left:10px;bottom:64px;z-index:99;font:11px/1.5 monospace;' +
+      'color:#9f9;background:rgba(0,0,0,0.65);padding:6px 9px;border-radius:4px;' +
+      'pointer-events:none;white-space:pre;';
+    dbg.textContent = `haptics: ${haptics.driver}`;
+    document.body.appendChild(dbg);
+    haptics.debugEl = dbg;
+  }
+
   const { muted } = autoEnter
     ? { muted: true }
     : await preloader.ready(() => {

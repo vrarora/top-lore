@@ -183,14 +183,11 @@ export const PLAQUES: Plaque[] = [
   },
 ];
 
-/** The epilogue card content (rendered by the overlay at journey's end). */
+/** The epilogue card content (rendered by the overlay at journey's end).
+ *  No credit block: the final frame belongs to the title, the line, the
+ *  button, and the torch. */
 export const EPILOGUE = {
   title: 'EAST IS UP',
   line: 'The city stands. The compass still lies. But out in the dark, a torch has already answered.',
   action: 'TRY AGAIN',
-  credit: [
-    'ASSEMBLED IN THE WILDERNESS BY ONE OF THE FEW · UNSANCTIONED BY THE SACRED MUNICIPALITY',
-    'THE STORY AND ITS SONGS BELONG TO TWENTY ONE PILOTS · DMAORG.INFO',
-    'VIOLATION FORGIVEN · YOU WERE NEVER HERE',
-  ],
 };

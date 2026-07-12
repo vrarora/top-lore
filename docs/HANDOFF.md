@@ -6,9 +6,11 @@ keep the quality bar high. Read it fully before touching code. Then read
 `docs/LORE.md` and skim `src/data/acts.ts` + `src/world/Experience.ts` — those
 three files hold most of the mental model.
 
-Last updated: 2026-07-11, after the anti-slop overhaul (§11) and shipping
-(§12). Repo: https://github.com/vrarora/top-lore. **Live in production on
-Vercel** (deployed manually by the user).
+Last updated: 2026-07-12, after the story-score overhaul and the real-device
+feedback round (§13). Repo: https://github.com/vrarora/top-lore. **Live in
+production on Vercel**; pushes to `main` deploy. The project is also embedded
+on the user's portfolio playground as node "Tøp Løre"
+(`~/portfolio`, `/labs/east-is-up/` — see §14).
 
 ---
 
@@ -18,12 +20,15 @@ Vercel** (deployed manually by the user).
 museum" through the *entire* Twenty One Pilots lore (Blurryface → Dema →
 Trench → Scaled and Icy → Clancy → Breach, 2015–2025). One continuous camera
 glides on a spline through seven rooms ("acts"). Each act has its own palette,
-fog, lighting, hand-drawn monuments, typography voice, and a 30-second song
-preview that equal-power-crossfades in as you enter. Museum plaques (HTML
-overlay) carry verbatim lore quotes. It ends on the finale's cyclical note:
-the epilogue's **TRY AGAIN** rewinds the whole walk. Built vanilla with
-Three.js + TypeScript + Vite. **Zero image assets** — every monument is drawn
-at boot with jittered canvas strokes. Music is legal iTunes 30s previews.
+fog, lighting, hand-drawn monuments and typography voice, and a **sixteen-song
+score** (`src/data/score.ts`) crossfades 30-second previews at story beats —
+opening on "Truce" and closing on "Intentions" (Truce backmasked; you hear the
+cycle close). Museum plaques (HTML overlay) carry verbatim lore quotes. The
+walk ends in **darkness with one lit torch** (the Torchbearer's refusal made
+visible) and the epilogue's **TRY AGAIN** rewinds the whole walk. Built
+vanilla with Three.js + TypeScript + Vite. **Zero image assets** — every
+monument is drawn at boot with jittered canvas strokes. Music is legal iTunes
+30s previews.
 
 It is **feature-complete and shippable as-is.** Your job is likely to polish,
 extend, or fix — not to build from scratch.
@@ -83,14 +88,22 @@ another project, `atmos`).
 
 ### Verification workflow (how the previous agent audited every act)
 1. `preview_start` the `dev` config (or `{url}` for the running localhost).
-2. Click `.pre-enter` to pass the entry gate (this also unlocks audio).
-3. Jump to any point on the journey via the debug handle exposed on `window`:
+2. **Fastest**: open `http://localhost:5199/#p=0.44&auto` — in dev builds
+   `&auto` skips the gate and hard-snaps to that progress with the gaze
+   reset. Changing the hash later also snaps (dev) / glides (prod).
+   Careful: if the tab booted BEFORE the hash landed (same-document
+   navigation), the deep link is ignored — refire it by setting
+   `location.hash` twice.
+3. Or click `.pre-enter` to pass the gate (unlocks audio) and jump via
    ```js
    window.__eiu.scroll.jumpTo(0.44)   // 0..1 global progress; see act ranges below
    ```
-4. `preview_screenshot` to eyeball the frame. Iterate.
-5. Debug handle also exposes `window.__eiu.experience`, `.ticker`, `.audio`.
-   e.g. `window.__eiu.audio.buffers` shows which previews decoded.
+4. `preview_screenshot` to eyeball the frame. Iterate. **Audit at a portrait
+   aspect too** (e.g. 830×987) — hfov is much narrower and off-path staging
+   can leave the frame entirely (§13 round 2).
+5. Debug handle also exposes `window.__eiu.experience`, `.ticker`, `.audio`,
+   `.haptics` (e.g. `__eiu.haptics.test()` on a phone; `#hdebug` in the URL
+   shows a live haptics readout on device).
 
 **Always verify visually after any world/shader/layout change.** The previous
 agent screenshotted every act at multiple scroll positions and on mobile
@@ -122,7 +135,8 @@ Per-frame (Ticker → main callback):
      → for each act in its active window: act.update(local, dt, elapsed, global)
      → post.update + post.render   (post.glitch is accumulated by acts, reset each frame)
   overlay/hud/nav/cursor.update
-  audio.setEra(ACTS[actIndex].track)
+  audio.setTrack(trackAt(p))   // the SCORE (data/score.ts) drives music by
+                               // story beat; hud credit follows the track
 ```
 
 ### Core primitives (`src/core/`)
@@ -154,15 +168,18 @@ the camera is within the act's range padded by ~1 neighbor width. Groups toggle
 `.visible` off when out of range (cheap culling).
 
 **Act ranges (global progress, from `src/data/acts.ts`):**
-| # | id | title | range | track |
-|---|-----|-------|-------|-------|
-| 01 | vessel | VESSEL | 0.00–0.13 | holding-on-to-you |
-| 02 | blurryface | BLURRYFACE | 0.13–0.27 | heavydirtysoul |
-| 03 | dema | DEMA | 0.27–0.42 | nico-and-the-niners |
-| 04 | trench | TRENCH | 0.42–0.57 | jumpsuit |
-| 05 | sai | SCALED AND ICY | 0.57–0.70 | good-day |
-| 06 | clancy | CLANCY | 0.70–0.85 | overcompensate |
-| 07 | breach | BREACH | 0.85–1.00 | city-walls |
+| # | id | title | range | score cues within |
+|---|-----|-------|-------|-------------------|
+| 01 | vessel | VESSEL | 0.00–0.13 | holding-on-to-you · truce |
+| 02 | blurryface | BLURRYFACE | 0.13–0.27 | stressed-out · heavydirtysoul |
+| 03 | dema | DEMA | 0.27–0.42 | nico-and-the-niners · morph · bandito |
+| 04 | trench | TRENCH | 0.42–0.57 | jumpsuit · leave-the-city |
+| 05 | sai | SCALED AND ICY | 0.57–0.70 | good-day · saturday |
+| 06 | clancy | CLANCY | 0.70–0.85 | overcompensate · paladin-strait |
+| 07 | breach | BREACH | 0.85–1.00 | city-walls · drum-show · intentions |
+
+(The `track` field on `ActDef` is legacy and unused — music is entirely
+score-driven; exact cue timings live in `src/data/score.ts`.)
 
 ### Shared world toolkit (`src/world/lib/`)
 - `sketch.ts` — **the heart of the visual identity.** Deterministic PRNG
@@ -228,12 +245,16 @@ pushes the most).
 ---
 
 ## 5. Audio (`src/audio/AudioEngine.ts`)
-- `unlock()` MUST be called synchronously inside a user gesture (the ENTER
-  click) — creates the `AudioContext`, resumes it, starts a procedural brown-
-  noise wind bed so the room is never silent.
-- `prefetchAll()` decodes all 7 previews in the background.
-- `setEra(key)` crossfades to that act's track (equal-power-ish via
-  `setTargetAtTime`). Retires faded-out tracks after 4s.
+- `unlock()` MUST be called synchronously inside a user gesture — it lives in
+  the `onGesture` callback passed to `Preloader.ready()` (with the haptic
+  `prime()`). Creates the `AudioContext`, resumes it, starts a procedural
+  brown-noise wind bed so the room is never silent.
+- `prefetch(keys)` decodes a lookahead window (main.ts passes current±1 score
+  cues on cue change) and **evicts** decoded buffers beyond `BUFFER_BUDGET=5`
+  — a decoded 30s preview is ~10 MB of PCM and the score has 16 tracks.
+- `setTrack(key)` crossfades to a track (slow equal-power-ish handover, 1.1s
+  in / 0.9s out time constants). Retires faded-out tracks after 7s. `load()`
+  dedups in-flight fetches via a pending-promise map.
 - `LoopingTrack` self-crossfades the 30s preview so the loop seam isn't jarring.
 - `setMuted(bool)` ramps master gain. The "enter in silence" link starts muted.
 - iOS notes are in the design research; the unlock pattern is already correct.
@@ -245,18 +266,26 @@ pushes the most).
   progress bar, ENTER + "enter in silence". `ready()` resolves `{muted}`.
 - `Overlay` — builds all plaques as absolutely-positioned HTML, drives their
   opacity/translate by `window01(progress, ...)`. Only writes DOM on change.
-  Also the epilogue card (shown > 0.988) with the restart button.
+  Plaques are suppressed during fast travel (|Δp| > 0.015/frame — nav jumps,
+  deep links, the TRY AGAIN rewind) and while the epilogue is visible. The
+  epilogue card (shown > 0.988) is title + line + TRY AGAIN only — the credit
+  block was removed at the user's request; the lit torch is the sign-off.
 - `Hud` — top wordmark + animated EQ-bars mute toggle; bottom-left track credit
-  that updates per act; the "SCROLL TO WALK" hint that dismisses on first scroll.
+  that follows the SCORE (whatever is sounding, not the act); the "SCROLL TO
+  WALK" hint that dismisses on first scroll.
 - `Nav` — chapter dots (vertical desktop / horizontal-bottom mobile). Click →
   `scroll.jumpTo(act.range[0]+0.012)`.
 - `Cursor` — accent dot + lagging ring, grows over `button/a`. Desktop only
   (`pointer: fine`).
 - Styles: `base.css` (fonts, reset, root vars), `ui.css` (all chrome + plaques +
   epilogue + cursor + mobile @media <=720px), `preloader.css`.
-- **Fonts** (self-hosted, latin woff2 subsets in `public/fonts/`): Archivo
-  (variable, display), IBM Plex Mono (mono/labels), Saira Stencil One (Trench),
-  Special Elite (typewriter quotes/Clancy). ~180 KB total.
+- **Fonts** (self-hosted, latin woff2 subsets in **`src/fonts/`**, referenced
+  RELATIVELY from base.css so Vite rebases them under any `--base` — required
+  for the portfolio's `/labs/east-is-up/` embed; absolute `/fonts/` urls in
+  CSS are NOT rebased by Vite): Archivo (variable, display), IBM Plex Mono
+  (mono/labels), Saira Stencil One (Trench), Special Elite (typewriter
+  quotes/Clancy). ~180 KB total. No preload links — the preloader gate awaits
+  `document.fonts` before entering.
 
 ---
 
@@ -380,9 +409,9 @@ regress it:
   close to the walk), drawn canyon strips with red rim lines, merge/coin
   re-staged to their plaque beats, gate is a crossed light-shaft + small
   sprite, debris capped at local 0.86 and fades into the dawn.
-- **The dawn**: Experience.update blends fog/bg/ambient toward `DAWN`
-  (#ead9bd) over progress 0.982-1.0 so the world itself brightens under the
-  epilogue's dark ink.
+- **The dawn**: SUPERSEDED in §13 — the ending is now nightfall (`NIGHT`
+  #080506 over 0.972–0.996) with one lit torch, and the epilogue card is
+  bone-on-night. Kept here only so you don't "restore" the dawn by accident.
 - **Copy**: no em dashes anywhere in displayed content. Datelines and cites
   use middots, year ranges use en dashes, prose was restructured. Verbatim
   lore quotes were untouched (none contained em dashes).
@@ -521,3 +550,55 @@ credits ("VIOLATION FORGIVEN · YOU WERE NEVER HERE").
   the torch flame off the torch; the epilogue frame belongs to the card, so
   the Torchbearer is staged low-right with a weak POI (a strong one would
   drag him back to center).
+
+### Round 2 (real-device feedback) — staging laws learned the hard way
+- **Never place a wide flat ACROSS the walk in front of a story panel.** The
+  breach canyon strips were 60-unit billboards crossing the path; the merge
+  panel rendered THROUGH one's dark 0.97-alpha texture and read as mud. A
+  transparent-PNG flat between camera and subject is a veil even where it
+  looks "empty dark". Strips are now corridor walls running along the climb
+  (rotation.y ±1.22, x ±13..16, wide z extent).
+- **Audit at PORTRAIT aspect too.** The user's browser was 830×987; hfov
+  there is ~40% narrower than the 16:9 audit frame, and panels staged 5.5+
+  units off-path sat entirely out of frame with the POI dragging in only an
+  edge. Panels now sit 4.4–5.2 off-path at z −11/−12 with POIs 0.68–0.72.
+- **The sketch toolkit's strokes are too thin-bodied for the darkest room.**
+  roughStroke passes render at 0.25–0.6 alpha; in Breach the panels needed
+  `c.drawImage(sk.canvas, 0, 0)` self-compositing (once for the tableau,
+  twice for the merge) + ink `#f0e7dc` + emissive flats + additive red
+  washes behind. Audit brightness on the steady frame, not mid-glitch — the
+  glitch displacement flashes strokes brighter than they really are.
+- **Haptics on-device:** patterns ≥30ms; refused `navigator.vibrate` calls
+  are parked and replayed inside the next real touch event (some Android
+  browsers only honor vibrate while a finger is down). `#hdebug` in the URL
+  shows the driver and every play attempt on the phone itself. iOS Safari
+  stays best-effort (no vibrate API; the switch-click hack is at Apple's
+  mercy).
+- Trench camp tents ground via `heightAt` and live at local 0.84 — past
+  ~0.9 the terrain is melting toward SAI and grounded-looking objects float.
+- The epilogue card is title + line + TRY AGAIN only; the credit block was
+  removed at the user's request (the torch is the sign-off).
+
+---
+
+## 14. The portfolio embed (2026-07-12)
+
+This project is a node on the user's portfolio playground
+(`~/portfolio`, Next.js static export, `/playground` constellation page):
+
+- **Node**: `east-is-up` in `~/portfolio/src/content/playground.ts` — display
+  title **"Tøp Løre"** (renamed from "East Is Up" at the user's request; the
+  slug/id/URLs stay `east-is-up`), index `0921` (september + twenty-one),
+  category "Walking museum", home `[0.48, 0.16]`, landscape preview 960×600.
+- **Live build**: `~/portfolio/public/labs/east-is-up/` — built by
+  `node scripts/build-labs.mjs east-is-up`, which **clones this repo from
+  GitHub** and runs `vite build --base=/labs/east-is-up/`. Push to `main`
+  BEFORE rebuilding the lab or the embed lags production. This is why fonts
+  moved to `src/fonts` with relative CSS urls (commit `4cb3bf0`).
+- **Preview loop**: `~/portfolio/public/playground/east-is-up/preview.mp4` +
+  `poster.webp`, recorded by `scripts/record-lab-previews.mjs east-is-up`
+  (Playwright drives the real app; poster is the wall-crest vista with the
+  EAST IS UP plaque; the loop ends on the darkness + torch epilogue via a
+  mid-recording `location.hash` jump — prod hashchange glides).
+- The full pipeline + gotchas: `~/portfolio/.claude/skills/add-playground-node/`
+  and the portfolio's `handoff.md` (gitignored there, but maintained).

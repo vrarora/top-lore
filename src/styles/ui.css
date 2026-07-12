@@ -318,14 +318,6 @@
 .epilogue-btn:active {
   transform: translateY(0);
 }
-.epilogue-credit {
-  margin-top: 52px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.2em;
-  line-height: 2;
-  color: rgba(236, 229, 216, 0.42);
-}
 
 /* ================= cursor ================= */
 @media (pointer: fine) {

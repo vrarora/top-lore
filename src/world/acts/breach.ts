@@ -108,12 +108,13 @@ export const breach: ActBuilder = (ctx) => {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 2; i++) {
       const strip = makeFlat(makeCanyonStrip(), 60, 60, { opacity: 0.98 });
-      // the climb enters between them; far enough that the crossing only
-      // ever catches their darkness, never their edges
+      // corridor walls running ALONG the climb, never across it — a plane
+      // crossing the walk veils the story panels staged behind it (the merge
+      // was rendering through a strip's dark texture)
       const t = 0.14 + i * 0.28;
       at(t);
-      strip.position.set(tmp.x + side * (12 + i * 4), tmp.y + 22, tmp.z - 4);
-      strip.rotation.y = side * -0.22;
+      strip.position.set(tmp.x + side * (13 + i * 3), tmp.y + 22, tmp.z - 14);
+      strip.rotation.y = side * -1.22;
       strip.rotation.z = side * 0.03;
       group.add(strip);
     }
@@ -175,9 +176,10 @@ export const breach: ActBuilder = (ctx) => {
   const dSeeds: { t: number; radius: number; ang: number; speed: number; y: number; scale: number }[] = [];
   for (let i = 0; i < DEBRIS; i++) {
     dSeeds.push({
-      // none near the summit: the dawn arrives through clean air
+      // none near the summit, and never close enough to park in front of
+      // the lens or the story panels
       t: randRange(0.28, 0.86),
-      radius: randRange(4.5, 10),
+      radius: randRange(5.5, 11),
       ang: Math.random() * Math.PI * 2,
       speed: randRange(0.08, 0.3),
       y: randRange(-3, 5),
@@ -191,16 +193,18 @@ export const breach: ActBuilder = (ctx) => {
   // A confrontation tableau at the plaque beat: Nico towering over a kneeling
   // Clancy, the antlers in his grip. The snap is driven by progress (scrub-
   // safe), then a red stream pours out of Clancy and into the hood.
-  // staged right of the walk — the plaque at this beat reads on the left
+  // staged right of the walk — the plaque at this beat reads on the left.
+  // Kept tight to the path: portrait windows have a much narrower horizontal
+  // FOV than the 16:9 audit frame, and the climax must never sit off-screen.
   const tableau = new THREE.Group();
   at(0.19);
-  tableau.position.set(tmp.x + 6.6, tmp.y + 2.4, tmp.z - 8);
-  tableau.rotation.y = -0.4;
+  tableau.position.set(tmp.x + 5.2, tmp.y + 2.4, tmp.z - 12);
+  tableau.rotation.y = -0.5;
   group.add(tableau);
   {
     const sk = makeSketch(1024);
     const c = sk.ctx;
-    const ink = '#e2d9d0';
+    const ink = '#f0e7dc';
     // Nico — a massed wall of robe filling the right half, bent over his prize
     const robe: [number, number][] = [
       [590, 960], [588, 500], [628, 290], [716, 190], [806, 232], [856, 440], [880, 960],
@@ -230,6 +234,9 @@ export const breach: ActBuilder = (ctx) => {
     roughStroke(c, [[326, 662], [262, 752]], ink, 8, 3, 4); // propping arm
     roughStroke(c, [[350, 668], [396, 766]], ink, 8, 3, 4); // hanging arm
     hatchFill(c, 300, 640, 62, 110, '#0d0708', 7, 0.4, 4);
+    // self-composite: jittered strokes draw at low alpha and the finale sits
+    // in the darkest room of the walk — double the ink so the beat reads
+    c.drawImage(sk.canvas, 0, 0);
     grain(c, 1024, 1300, '#866', 0.06);
     // emissive: the climax must read against the dark strips, not sink into them
     tableau.add(makeFlat(toTexture(sk), 9.5, 9.5, { opacity: 0.97, emissive: true }));
@@ -239,7 +246,7 @@ export const breach: ActBuilder = (ctx) => {
       size: 4.2,
       map: makeGlowTexture('rgba(190,32,30,1)'),
       color: '#be201e',
-      opacity: 0.2,
+      opacity: 0.3,
       maxPx: 130,
     }).points);
   }
@@ -253,6 +260,7 @@ export const breach: ActBuilder = (ctx) => {
     roughStroke(c, [[x0, 210], [x0 + dir * 26, 150], [x0 + dir * 58, 96], [x0 + dir * 96, 58]], ink, 7, 3, 3);
     roughStroke(c, [[x0 + dir * 26, 150], [x0 + dir * 62, 140]], ink, 5, 2, 3);
     roughStroke(c, [[x0 + dir * 58, 96], [x0 + dir * 30, 62]], ink, 5, 2, 3);
+    c.drawImage(sk.canvas, 0, 0); // double the ink; see the tableau note
     grain(c, 256, 160, '#877', 0.05);
     return makeFlat(toTexture(sk), 1.9, 1.9, { opacity: 0.97, emissive: true });
   };
@@ -292,13 +300,13 @@ export const breach: ActBuilder = (ctx) => {
   });
   tableau.add(seizeStream.points);
   // the window stretches past the walk-by: you leave, but you cannot look away
-  ctx.rig.addPOI({ t: 0.878, span: 0.034, target: tableau.position.clone(), strength: 0.65 });
+  ctx.rig.addPOI({ t: 0.878, span: 0.034, target: tableau.position.clone(), strength: 0.72 });
 
   // ---- the merge ---------------------------------------------------------------------------
   {
     const sk = makeSketch(1024);
     const c = sk.ctx;
-    const ink = '#d8cfc8';
+    const ink = '#f0e7dc';
     // Clancy — left, standing, one hand reaching toward Nico
     roughCircle(c, 300, 270, 56, ink, 7, 4, 6);
     roughStroke(c, [[300, 326], [296, 630]], ink, 10, 4, 6);
@@ -316,13 +324,44 @@ export const breach: ActBuilder = (ctx) => {
     hatchFill(c, 420, 310, 110, 110, RED, 7, -0.6, 5);
     hatchFill(c, 428, 322, 94, 86, RED, 9, 0.7, 4);
     roughCircle(c, 472, 360, 88, RED, 6, 3, 9);
+    // composite twice: this panel sits deepest in the dark and reads farthest
+    c.drawImage(sk.canvas, 0, 0);
+    c.drawImage(sk.canvas, 0, 0);
     grain(c, 1024, 1400, '#866', 0.06);
     const merge = makeFlat(toTexture(sk), 10, 10, { opacity: 0.97, emissive: true });
     at(0.46);
-    merge.position.set(tmp.x - 5.4, tmp.y + 2.8, tmp.z - 9);
-    merge.rotation.y = 0.38;
+    merge.position.set(tmp.x - 4.4, tmp.y + 2.8, tmp.z - 11);
+    merge.rotation.y = 0.42;
     group.add(merge);
-    ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: merge.position.clone(), strength: 0.6 });
+    // the same blood-red stage wash as the confrontation — one visual system
+    const mergeWash = new GlowPoints({
+      positions: new Float32Array([
+        merge.position.x + 0.6, merge.position.y + 0.6, merge.position.z - 1.4,
+        merge.position.x - 1.4, merge.position.y - 0.6, merge.position.z - 1.4,
+      ]),
+      size: 5.2,
+      map: makeGlowTexture('rgba(190,32,30,1)'),
+      color: '#be201e',
+      opacity: 0.3,
+      maxPx: 140,
+    });
+    group.add(mergeWash.points);
+    // and a hot ember where the reaching hands meet — the merge is the one
+    // luminous event in this room; it should burn (canvas 472,360 → local
+    // (-0.27, +1.37) on the 10-unit flat)
+    const weaveGlow = new GlowPoints({
+      positions: new Float32Array([
+        merge.position.x - 0.2, merge.position.y + 1.35, merge.position.z + 0.15,
+      ]),
+      size: 1.6,
+      map: makeGlowTexture('rgba(255,72,52,1)'),
+      color: '#ff4834',
+      opacity: 0.55,
+      maxPx: 60,
+    });
+    group.add(weaveGlow.points);
+    group.userData.weaveGlow = weaveGlow;
+    ctx.rig.addPOI({ t: a + (b - a) * 0.42, span: 0.028, target: merge.position.clone(), strength: 0.68 });
   }
 
   // ---- the logo coin --------------------------------------------------------------------------
@@ -341,7 +380,7 @@ export const breach: ActBuilder = (ctx) => {
     grain(c, 512, 400, COIN, 0.06);
     const coin = makeFlat(toTexture(sk), 5.5, 5.5, { emissive: true });
     at(0.68);
-    coin.position.set(tmp.x + 5.6, tmp.y + 2.8, tmp.z - 6);
+    coin.position.set(tmp.x + 4.6, tmp.y + 2.8, tmp.z - 8);
     coin.rotation.y = -0.4;
     group.add(coin);
     group.userData.coin = coin;
@@ -436,6 +475,7 @@ export const breach: ActBuilder = (ctx) => {
     roughStroke(c, [[260, 212], [328, 152]], ink, 8, 3, 4);
     roughStroke(c, [[328, 152], [342, 62]], '#c8b294', 7, 3, 3);
     hatchFill(c, 326, 44, 32, 28, '#e8a24c', 4, 0.2, 3);
+    c.drawImage(sk.canvas, 0, 0); // double the ink; the night is total out here
     grain(c, 512, 400, '#777', 0.05);
     const bearer = makeFlat(toTexture(sk), 3.2, 3.2, { opacity: 0 });
     bearer.position.copy(bearerPos);
@@ -541,9 +581,11 @@ export const breach: ActBuilder = (ctx) => {
       debris.instanceMatrix.needsUpdate = true;
       // the lifted world settles as the light takes over
       debrisMat.opacity = 1 - smoothstep(0.82, 0.95, local);
-      // the coin breathes
+      // the coin breathes; the merge point smolders
       const coin = group.userData.coin as THREE.Mesh;
       coin.scale.setScalar(1 + Math.sin(elapsed * 0.9) * 0.04);
+      (group.userData.weaveGlow as GlowPoints).opacity =
+        0.45 + Math.sin(elapsed * 2.3) * 0.12 + Math.sin(elapsed * 5.1) * 0.05;
       // the breach opens near the summit — then the light itself goes out
       // as the night takes the world (Experience's nightfall, 0.972+)
       const open = smoothstep(0.5, 0.78, local) * (1 - smoothstep(0.972, 0.99, global));
