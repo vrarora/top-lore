@@ -191,30 +191,57 @@ export const breach: ActBuilder = (ctx) => {
   // A confrontation tableau at the plaque beat: Nico towering over a kneeling
   // Clancy, the antlers in his grip. The snap is driven by progress (scrub-
   // safe), then a red stream pours out of Clancy and into the hood.
+  // staged right of the walk — the plaque at this beat reads on the left
   const tableau = new THREE.Group();
   at(0.19);
-  tableau.position.set(tmp.x - 5.6, tmp.y + 2.4, tmp.z - 8);
-  tableau.rotation.y = 0.4;
+  tableau.position.set(tmp.x + 6.6, tmp.y + 2.4, tmp.z - 8);
+  tableau.rotation.y = -0.4;
   group.add(tableau);
   {
     const sk = makeSketch(1024);
     const c = sk.ctx;
-    const ink = '#d8cfc8';
-    // Nico — a wall of robe, filling the right half, bent over his prize
-    roughStroke(c, [[600, 940], [590, 520], [636, 300], [716, 200], [800, 240], [850, 460], [872, 940]], ink, 11, 4, 7);
-    hatchFill(c, 600, 300, 250, 620, '#0b0607', 7, 0.22, 6);
-    roughCircle(c, 742, 262, 42, '#000000', 9, 3, 4);
-    // his arm, reaching down into the frame's center — the grip
-    roughStroke(c, [[610, 430], [508, 470], [452, 452]], ink, 9, 4, 5);
-    // Clancy — kneeling, head bowed, one arm barely propping him up
-    roughCircle(c, 330, 560, 40, ink, 6, 3, 5);
-    roughStroke(c, [[330, 600], [312, 700], [296, 780]], ink, 14, 4, 6); // slumped back
-    roughStroke(c, [[318, 660], [252, 760], [258, 830]], ink, 7, 3, 4); // propping arm
-    roughStroke(c, [[296, 780], [258, 900]], ink, 8, 3, 4); // folded leg
-    roughStroke(c, [[300, 786], [368, 892]], ink, 8, 3, 4);
-    hatchFill(c, 288, 620, 70, 160, '#0d0708', 8, 0.4, 4);
+    const ink = '#e2d9d0';
+    // Nico — a massed wall of robe filling the right half, bent over his prize
+    const robe: [number, number][] = [
+      [590, 960], [588, 500], [628, 290], [716, 190], [806, 232], [856, 440], [880, 960],
+    ];
+    c.save();
+    c.beginPath();
+    robe.forEach(([px, py], i) => (i === 0 ? c.moveTo(px, py) : c.lineTo(px, py)));
+    c.closePath();
+    c.clip();
+    hatchFill(c, 560, 180, 350, 800, '#191014', 5, 0.2, 5);
+    hatchFill(c, 560, 180, 350, 800, '#120a0d', 8, -0.5, 4);
+    c.restore();
+    roughStroke(c, [...robe], ink, 10, 4, 7);
+    // the hood hollow, rimmed with the faintest red
+    c.fillStyle = '#050304';
+    c.beginPath();
+    c.ellipse(730, 272, 46, 52, -0.15, 0, 7);
+    c.fill();
+    roughStroke(c, [[688, 240], [730, 218], [774, 246]], '#7e1815', 6, 2, 4);
+    // his arm reaching down into the center — the grip on the antlers
+    roughStroke(c, [[606, 420], [520, 462], [458, 458]], ink, 10, 4, 5);
+    // Clancy — collapsed onto his knees, head hanging, arms spent
+    roughCircle(c, 308, 592, 36, ink, 6, 3, 5);
+    roughStroke(c, [[316, 628], [348, 682], [342, 742]], ink, 17, 4, 6); // hunched spine
+    roughStroke(c, [[342, 742], [272, 782], [290, 836]], ink, 12, 3, 5); // folded leg
+    roughStroke(c, [[348, 748], [326, 838]], ink, 10, 3, 4); // trailing shin
+    roughStroke(c, [[326, 662], [262, 752]], ink, 8, 3, 4); // propping arm
+    roughStroke(c, [[350, 668], [396, 766]], ink, 8, 3, 4); // hanging arm
+    hatchFill(c, 300, 640, 62, 110, '#0d0708', 7, 0.4, 4);
     grain(c, 1024, 1300, '#866', 0.06);
-    tableau.add(makeFlat(toTexture(sk), 9.5, 9.5, { opacity: 0.97 }));
+    // emissive: the climax must read against the dark strips, not sink into them
+    tableau.add(makeFlat(toTexture(sk), 9.5, 9.5, { opacity: 0.97, emissive: true }));
+    // a low blood-red wash behind the pair — stage light, not bokeh
+    tableau.add(new GlowPoints({
+      positions: new Float32Array([0.9, 1.1, -1.4, -1.5, -0.5, -1.4]),
+      size: 4.2,
+      map: makeGlowTexture('rgba(190,32,30,1)'),
+      color: '#be201e',
+      opacity: 0.2,
+      maxPx: 130,
+    }).points);
   }
   // the antlers — two halves in Nico's grip, whole until the beat
   const antlerHalf = (dir: 1 | -1): THREE.Mesh => {
@@ -227,19 +254,19 @@ export const breach: ActBuilder = (ctx) => {
     roughStroke(c, [[x0 + dir * 26, 150], [x0 + dir * 62, 140]], ink, 5, 2, 3);
     roughStroke(c, [[x0 + dir * 58, 96], [x0 + dir * 30, 62]], ink, 5, 2, 3);
     grain(c, 256, 160, '#877', 0.05);
-    return makeFlat(toTexture(sk), 1.9, 1.9, { opacity: 0.97 });
+    return makeFlat(toTexture(sk), 1.9, 1.9, { opacity: 0.97, emissive: true });
   };
   const antlerL = antlerHalf(-1);
   const antlerR = antlerHalf(1);
-  // the grip point, in tableau space (canvas 452,452 on the 9.5-unit flat)
-  const gripX = ((452 / 1024) - 0.5) * 9.5;
-  const gripY = (0.5 - (452 / 1024)) * 9.5;
+  // the grip point, in tableau space (canvas 458,458 on the 9.5-unit flat)
+  const gripX = ((458 / 1024) - 0.5) * 9.5;
+  const gripY = (0.5 - (458 / 1024)) * 9.5;
   antlerL.position.set(gripX - 0.08, gripY, 0.06);
   antlerR.position.set(gripX + 0.08, gripY, 0.06);
   tableau.add(antlerL, antlerR);
-  // Clancy's eyes — they go red when he seizes (canvas 330,560)
-  const eyeX = ((322 / 1024) - 0.5) * 9.5;
-  const eyeY = (0.5 - (556 / 1024)) * 9.5;
+  // Clancy's eyes — they go red when he seizes (canvas 311,600, head bowed)
+  const eyeX = ((311 / 1024) - 0.5) * 9.5;
+  const eyeY = (0.5 - (600 / 1024)) * 9.5;
   const clancyEyes = new GlowPoints({
     positions: new Float32Array([eyeX - 0.14, eyeY, 0.1, eyeX + 0.14, eyeY, 0.1]),
     size: 0.7,
@@ -252,19 +279,20 @@ export const breach: ActBuilder = (ctx) => {
   // the seizing — everything he has left, poured up into the hood
   const seizeStream = new Drift({
     count: ctx.quality.isTouch ? 60 : 90,
-    box: { x: 2.6, y: 4.4, z: 0.9 },
-    center: new THREE.Vector3(gripX - 0.4, gripY + 0.4, 0.3),
+    box: { x: 3.2, y: 3.6, z: 0.9 },
+    center: new THREE.Vector3(0.1, 0.7, 0.3),
     color: '#ff4032',
     color2: '#ffb066',
     size: [0.18, 0.5],
-    velocity: new THREE.Vector3(1.5, 1.9, 0),
+    velocity: new THREE.Vector3(1.8, 1.3, 0),
     wander: 0.35,
     opacity: 0,
     additive: true,
     maxPx: 9,
   });
   tableau.add(seizeStream.points);
-  ctx.rig.addPOI({ t: 0.878, span: 0.026, target: tableau.position.clone(), strength: 0.65 });
+  // the window stretches past the walk-by: you leave, but you cannot look away
+  ctx.rig.addPOI({ t: 0.878, span: 0.034, target: tableau.position.clone(), strength: 0.65 });
 
   // ---- the merge ---------------------------------------------------------------------------
   {
@@ -289,7 +317,7 @@ export const breach: ActBuilder = (ctx) => {
     hatchFill(c, 428, 322, 94, 86, RED, 9, 0.7, 4);
     roughCircle(c, 472, 360, 88, RED, 6, 3, 9);
     grain(c, 1024, 1400, '#866', 0.06);
-    const merge = makeFlat(toTexture(sk), 10, 10, { opacity: 0.97 });
+    const merge = makeFlat(toTexture(sk), 10, 10, { opacity: 0.97, emissive: true });
     at(0.46);
     merge.position.set(tmp.x - 5.4, tmp.y + 2.8, tmp.z - 9);
     merge.rotation.y = 0.38;
@@ -386,9 +414,11 @@ export const breach: ActBuilder = (ctx) => {
   const beforeEnd = new THREE.Vector3();
   ctx.pathAt(0.985, beforeEnd);
   const outDir = end.clone().sub(beforeEnd).normalize();
-  const bearerPos = end.clone().add(outDir.multiplyScalar(13));
-  bearerPos.x += 1.3;
-  bearerPos.y = end.y - 1.1;
+  // offset right and below the gaze line: the epilogue card owns the center
+  // of the final frame — the Torchbearer must never hide behind its type
+  const bearerPos = end.clone().add(outDir.multiplyScalar(16));
+  bearerPos.x += 4.4;
+  bearerPos.y = end.y - 2.6;
   let bearerMat: THREE.MeshBasicMaterial;
   let torchFlame: THREE.Sprite;
   let torchPool: GlowPoints;
@@ -413,8 +443,10 @@ export const breach: ActBuilder = (ctx) => {
     bearerMat = bearer.material as THREE.MeshBasicMaterial;
     group.add(bearer);
 
-    // the flame: one warm point the night cannot put out
-    const flamePos = bearerPos.clone().add(new THREE.Vector3(0.58, 1.32, 0.02));
+    // the flame: one warm point the night cannot put out. Offset maps the
+    // drawn torch head (canvas 342,62 on the 512-px, 3.2-unit flat):
+    // ((342/512)-0.5)*3.2 = +0.54, (0.5-62/512)*3.2 = +1.41
+    const flamePos = bearerPos.clone().add(new THREE.Vector3(0.54, 1.41, 0.02));
     torchFlame = new THREE.Sprite(new THREE.SpriteMaterial({
       map: makeGlowTexture('rgba(255,186,96,1)'),
       color: '#ffc06a',
@@ -433,14 +465,15 @@ export const breach: ActBuilder = (ctx) => {
         bearerPos.x + 0.2, bearerPos.y + 0.3, bearerPos.z + 0.2,
         bearerPos.x, bearerPos.y - 1.5, bearerPos.z,
       ]),
-      size: 2.6,
+      size: 1.9,
       map: makeGlowTexture('rgba(255,168,88,1)'),
       color: '#ffa858',
       opacity: 0,
-      maxPx: 70,
+      maxPx: 42,
     });
     group.add(torchPool.points);
-    ctx.rig.addPOI({ t: 0.992, span: 0.03, target: flamePos.clone(), strength: 0.65 });
+    // a nod, not a pull: a strong POI would re-center him behind the card
+    ctx.rig.addPOI({ t: 0.992, span: 0.03, target: flamePos.clone(), strength: 0.2 });
   }
 
   // ---- rising sparks ----------------------------------------------------------------------------------
@@ -480,8 +513,9 @@ export const breach: ActBuilder = (ctx) => {
       antlerR.rotation.z = 0.15 + snap * 1.25;
       antlerR.position.y = gripY - snap * 2.1;
       antlerR.position.x = gripX + 0.08 + snap * 0.4;
-      // the final seizing: his eyes light, and he pours himself into Nico
-      const seize = smoothstep(0.896, 0.906, global) * (1 - smoothstep(0.928, 0.942, global));
+      // the final seizing: his eyes light, and he pours himself into Nico —
+      // timed while the gaze POI still holds the tableau on the way out
+      const seize = smoothstep(0.886, 0.895, global) * (1 - smoothstep(0.918, 0.932, global));
       clancyEyes.opacity = seize * 0.9;
       seizeStream.opacity = seize * 0.85;
       seizeStream.update(elapsed);

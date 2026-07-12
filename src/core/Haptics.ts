@@ -61,7 +61,7 @@ export const JOURNEY_CUES: JourneyCue[] = [
   { t: 0.828, cue: 'knock' }, // "Hello, Clancy."
   { t: 0.85, cue: 'turn' }, // into the tower
   { t: 0.878, cue: 'snap' }, // the antlers break
-  { t: 0.905, cue: 'seizing' }, // the final seizing
+  { t: 0.897, cue: 'seizing' }, // the final seizing
   { t: 0.985, cue: 'release' }, // the breach opens
 ];
 
@@ -132,6 +132,9 @@ export class Haptics {
     const prev = this.lastProgress;
     this.lastProgress = progress;
     if (progress <= prev) return;
+    // teleports and fast travel (nav dots, deep links) cross many marks in a
+    // frame — swallow them silently instead of playing the whole drum solo
+    if (progress - prev > 0.02) return;
     for (const c of JOURNEY_CUES) {
       if (c.t > prev && c.t <= progress) this.cue(c.cue);
     }

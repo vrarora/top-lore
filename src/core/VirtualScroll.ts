@@ -92,6 +92,12 @@ export class VirtualScroll {
     this.target = clamp01(progress);
   }
 
+  /** Hard-set position with no glide (deep links, audits). */
+  snapTo(progress: number): void {
+    this.fling = 0;
+    this.target = this.current = clamp01(progress);
+  }
+
   get progress(): number {
     return this.current;
   }

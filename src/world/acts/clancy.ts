@@ -150,38 +150,44 @@ export const clancy: ActBuilder = (ctx) => {
     group.add(band);
   }
 
-  // ---- Voldsøy: the cliff wall -----------------------------------------------------
-  // The island you leave: a dark sea cliff rising out of the water behind
-  // Ned, so the departure has a shore, not just rocks in a void.
+  // ---- Voldsøy: the headland --------------------------------------------------------
+  // The island you leave: a sea cliff behind Ned that tapers to the water at
+  // its seaward end, so the shore reads as a headland dissolving into the
+  // strait — never a slab with a canvas edge.
   {
     const sk = makeSketch(1024);
     const c = sk.ctx;
-    // massed silhouette with a broken top edge
+    const crest: [number, number][] = [[0, 330]];
+    // high plateau descending in broken steps to the waterline
+    let x = 0;
+    let y = 330;
+    while (x < 850) {
+      x += randRange(70, 130);
+      const fall = (x / 850) * 260; // the profile leans seaward
+      y = Math.min(Math.max(330 + fall + randRange(-70, 50), 240), 900);
+      crest.push([Math.min(x, 850), y]);
+    }
+    crest.push([930, 960]);
     c.fillStyle = '#151013';
     c.beginPath();
     c.moveTo(0, 1024);
-    let x = 0;
-    let y = randRange(300, 380);
-    c.lineTo(0, y);
-    while (x < 1024) {
-      x += randRange(60, 140);
-      y = Math.min(Math.max(y + randRange(-90, 70), 210), 520);
-      c.lineTo(x, y);
-    }
-    c.lineTo(1024, 1024);
+    for (const [px, py] of crest) c.lineTo(px, py);
+    c.lineTo(930, 1024);
     c.closePath();
     c.fill();
-    // pale worn rim along the crest, a few fault lines down the face
-    roughStroke(c, [[0, 340], [200, 300], [420, 350], [640, 260], [860, 320], [1024, 290]], '#8d8176', 5, 3, 8);
-    for (let i = 0; i < 5; i++) {
-      const fx = randRange(80, 940);
-      roughStroke(c, [[fx, randRange(320, 420)], [fx + randRange(-40, 40), randRange(700, 980)]], '#3a3034', 4, 2, 6);
+    // pale worn rim along the crest, fault lines down the face
+    roughStroke(c, crest, '#8d8176', 5, 3, 8);
+    for (let i = 0; i < 4; i++) {
+      const fx = randRange(80, 620);
+      roughStroke(c, [[fx, randRange(380, 480)], [fx + randRange(-40, 40), randRange(760, 990)]], '#3a3034', 4, 2, 6);
     }
     grain(c, 1024, 1100, '#665', 0.06);
-    const cliff = makeFlat(toTexture(sk), 34, 34, { opacity: 0.97 });
-    at(0.03);
-    cliff.position.set(tmp.x - 17, 8.5, tmp.z - 6);
-    cliff.rotation.y = 0.5;
+    const cliff = makeFlat(toTexture(sk), 42, 28, { opacity: 0.97 });
+    at(0.05);
+    // far enough off the walk that Ned reads against it, not on it, and the
+    // bottom edge stays drowned below the waterline
+    cliff.position.set(tmp.x - 26, 5.5, tmp.z - 16);
+    cliff.rotation.y = 0.45;
     group.add(cliff);
   }
 
@@ -284,8 +290,8 @@ export const clancy: ActBuilder = (ctx) => {
   {
     const sk = makeSketch(512);
     const c = sk.ctx;
-    const ink = '#9b908a';
-    const hull = '#8f8478';
+    const ink = '#b5aaa0';
+    const hull = '#a3968a';
     // low hull, two hunched figures, no faces — silhouettes at distance
     roughStroke(c, [[60, 330], [140, 380], [330, 396], [452, 372], [480, 322]], hull, 7, 3, 4);
     hatchFill(c, 90, 330, 360, 60, '#17120f', 8, -0.05, 3);
@@ -299,24 +305,25 @@ export const clancy: ActBuilder = (ctx) => {
     const tex = toTexture(sk);
     const lanternTex = makeGlowTexture('rgba(255,190,110,1)');
     for (const [t, dx, dz, s] of [
-      [0.34, -11, -8, 3.2],
-      [0.55, 9.5, -12, 2.7],
-      [0.66, -14, -18, 2.4],
+      [0.34, -10, -8, 4.4],
+      [0.55, 8.5, -11, 3.8],
+      [0.66, -13, -16, 3.2],
     ] as const) {
-      const boat = makeFlat(tex, s, s, { opacity: 0.94 });
+      const boat = makeFlat(tex, s, s, { opacity: 0.95 });
       at(t);
-      boat.position.set(tmp.x + dx, 1.05 + s * 0.18, tmp.z + dz);
+      // hull line (canvas ~0.72 height) sits right at the waterline
+      boat.position.set(tmp.x + dx, 0.42 + s * 0.24, tmp.z + dz);
       boat.rotation.y = dx > 0 ? -0.5 : 0.5;
       (boat.userData as { phase: number }).phase = Math.random() * Math.PI * 2;
       fleetBoats.push(boat);
       group.add(boat);
       group.add(new GlowPoints({
-        positions: new Float32Array([boat.position.x + s * 0.3, boat.position.y + s * 0.1, boat.position.z + 0.1]),
-        size: 0.85,
+        positions: new Float32Array([boat.position.x + s * 0.28, boat.position.y + s * 0.06, boat.position.z + 0.1]),
+        size: 1.2,
         map: lanternTex,
         color: '#ffbe6e',
-        opacity: 0.5,
-        maxPx: 22,
+        opacity: 0.75,
+        maxPx: 26,
       }).points);
     }
     ctx.rig.addPOI({ t: a + (b - a) * 0.53, span: 0.024, target: fleetBoats[1].position.clone(), strength: 0.45 });

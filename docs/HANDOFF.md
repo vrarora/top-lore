@@ -447,3 +447,77 @@ and a debris tetrahedron parking in front of the lens at the dawn.
   emulator only. Android gives full vibration patterns; iOS 17.4+ gives
   single system ticks via the hidden-switch fallback. Ten minutes with a
   physical device would confirm the cue intensities feel right.
+
+---
+
+## 13. The story-score overhaul (2026-07-11, second session)
+
+User feedback drove a second large pass. What changed:
+
+### The score (`src/data/score.ts`) — songs now follow story beats
+One track per act is gone. `SCORE` is a list of `{ t, track }` cues in global
+progress; `trackAt(p)` picks the sounding track, main.ts drives
+`audio.setTrack()` + `hud.update(trackKey)` from it every frame. Sixteen
+tracks: the walk opens on "Holding on to You" → "Truce" and closes on
+"Intentions" (which IS "Truce" backmasked — you hear the cycle close). New
+previews added to `tracks.ts` (all HEAD-verified): Truce, Stressed Out,
+Morph, Bandito, Leave the City, Saturday, Paladin Strait, Drum Show,
+Intentions. If you move a plaque beat, check whether its score cue in
+`score.ts` and haptic cue in `Haptics.ts` should move with it.
+
+**AudioEngine changes**: decoded previews are ~10 MB PCM each, so buffers are
+now evicted outside a small window (`BUFFER_BUDGET = 5`); `prefetch(keys)`
+warms current±1 cues (main.ts calls it on cue-index change). Crossfades are
+slower (1.1 in / 0.9 out time constants) so handovers feel like surfacing,
+not cuts. `load()` dedups in-flight fetches via a pending-promise map — the
+old code returned null when a prefetch was already in flight, which silently
+skipped playback.
+
+### Haptics actually work now (`src/core/Haptics.ts`)
+The old patterns were 8–16 ms — below what most Android vibration motors can
+articulate, i.e. they read as "no haptics at all" (user confirmed on device).
+All segments are now ≥22 ms. `prime()` fires synchronously inside the ENTER
+click (Preloader.ready takes an `onGesture` callback — audio unlock and
+haptic arming both live there; do NOT move them after the await). iOS still
+has no vibrate API: the fallback clicks a `<label>` wrapping a native
+`switch` checkbox (system tick, Safari 17.4+, best-effort — Apple keeps
+tightening this loophole). Debug on device: `__eiu.haptics.test()` returns
+the active driver and plays every pattern.
+
+### The ending is darkness with one torch (was: dawn)
+`Experience.update`: NIGHT (#080506) replaces DAWN — the world goes out over
+0.972→0.996 while "Intentions" plays. In breach.ts the gate light and summit
+columns die with it, and the Torchbearer fades in ahead of the path's end:
+a drawn figure walking away, flame sprite + firelight pool, flicker in
+update(). The epilogue card is now bone-on-night (ui.css) with lore-voiced
+credits ("VIOLATION FORGIVEN · YOU WERE NEVER HERE").
+
+### New staging
+- **Breach finale tableau** (local ~0.19, right of the walk): Nico towering
+  over a kneeling Clancy; antler halves shear apart driven by progress
+  crossing 0.876–0.89 (scrub-safe, rewind restores them); Clancy's eyes
+  ignite and a red Drift stream pours into Nico's hood over 0.896–0.942;
+  post.glitch flinches at the snap; the eye wall flares (`EYE_FLARE`).
+- **Clancy act**: Voldsøy headland cliff (tapers to the waterline — never
+  show a flat's canvas edge), three fleet boats with lanterns riding the
+  swell, and Nico's hood-and-shoulders looming in the strait fog only around
+  the "Hello, Clancy." plaque (0.812–0.852).
+- **Trench vulture**: hatching clipped to the body silhouette; perched on a
+  drawn dead tree grounded via `heightAt`.
+- Journey length 30000 → 36000 px; plaques name the Breach album.
+
+### Environment gotchas discovered this session
+- **A 0×0 canvas is not a shader bug.** The embedded preview pane reports
+  `innerWidth = 0` while idle/backgrounded, and a resize event during async
+  boot lands before the listener exists. Experience.resize() now refuses
+  zero sizes and the ticker reconciles canvas-vs-viewport every frame. If
+  the world renders black but plaques work, check `#gl`.width first.
+- `renderer.info.render.calls` reflects only the LAST internal pass of the
+  post chain (always 1 call / 1 tri) — useless for "is anything drawing".
+  Do `renderer.render(scene, camera)` manually and read info then.
+- Canvas-to-world offset math for children of a flat: canvas (px,py) on a
+  size-S flat maps to `((px/N)-0.5)*S, (0.5-(py/N))*S` where N is THAT
+  sketch's canvas size (512 vs 1024 — check makeSketch). Getting N wrong put
+  the torch flame off the torch; the epilogue frame belongs to the card, so
+  the Torchbearer is staged low-right with a weak POI (a strong one would
+  drag him back to center).

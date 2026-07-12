@@ -16,6 +16,7 @@ export class Overlay {
   private plaques: Mounted[] = [];
   private epilogue: HTMLElement;
   private epilogueVisible = false;
+  private lastProgress = 0;
 
   constructor(root: HTMLElement, onRestart: () => void) {
     for (const def of PLAQUES) {
@@ -49,9 +50,16 @@ export class Overlay {
   }
 
   update(progress: number): void {
+    // plaques are for walkers: during fast travel (TRY AGAIN rewind, nav
+    // jumps, deep links) every caption would strobe past the lens — and the
+    // epilogue's frame belongs to the epilogue alone
+    const travelling = Math.abs(progress - this.lastProgress) > 0.015;
+    this.lastProgress = progress;
+    const showEpilogue = progress > 0.988;
     for (const p of this.plaques) {
       const span = p.def.span ?? 0.016;
-      const w = window01(progress, p.def.t - span, p.def.t + span, span * 0.55);
+      const raw = window01(progress, p.def.t - span, p.def.t + span, span * 0.55);
+      const w = travelling || showEpilogue ? 0 : raw;
       if (Math.abs(w - p.lastOpacity) < 0.008) continue;
       p.lastOpacity = w;
       if (w <= 0.001) {
@@ -64,7 +72,6 @@ export class Overlay {
       }
     }
 
-    const showEpilogue = progress > 0.988;
     if (showEpilogue !== this.epilogueVisible) {
       this.epilogueVisible = showEpilogue;
       this.epilogue.classList.toggle('visible', showEpilogue);

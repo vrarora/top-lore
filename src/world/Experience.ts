@@ -77,6 +77,9 @@ export class Experience {
   }
 
   resize(): void {
+    // never collapse to a 0×0 canvas (embedded panes and background tabs can
+    // report a zero window mid-boot; a real size always follows)
+    if (innerWidth < 2 || innerHeight < 2) return;
     this.rig.resize();
     this.renderer.setSize(innerWidth, innerHeight);
     this.post.setSize(innerWidth, innerHeight);

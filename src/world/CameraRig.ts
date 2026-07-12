@@ -28,10 +28,15 @@ export class CameraRig {
   private reducedMotion: boolean;
   private gazeInit = false;
 
+  private endTangent = new THREE.Vector3();
+  private curveLength: number;
+
   constructor(points: THREE.Vector3[], reducedMotion: boolean) {
     this.reducedMotion = reducedMotion;
     this.camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 400);
     this.curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.5);
+    this.curveLength = this.curve.getLength();
+    this.curve.getTangentAt(1, this.endTangent);
 
     addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -41,6 +46,11 @@ export class CameraRig {
 
   addPOI(poi: PointOfInterest): void {
     this.pois.push(poi);
+  }
+
+  /** Hard cut: re-seat the damped gaze on the next frame (teleports, deep links). */
+  resetGaze(): void {
+    this.gazeInit = false;
   }
 
   getPointAt(t: number, out: THREE.Vector3): THREE.Vector3 {
@@ -62,9 +72,14 @@ export class CameraRig {
       cam.position.y += Math.sin(elapsed * 1.7) * 0.02 + Math.sin(elapsed * 2.9) * 0.012 * stride;
     }
 
-    // Base gaze: look ahead along the path.
-    const ahead = clamp01(progress + 0.012);
-    this.curve.getPointAt(ahead, this.lookTarget);
+    // Base gaze: look ahead along the path. Past the end the look target is
+    // extrapolated along the final tangent — clamping it onto the endpoint
+    // collapses lookAt into the camera and the gaze snaps backward.
+    const ahead = progress + 0.012;
+    this.curve.getPointAt(clamp01(ahead), this.lookTarget);
+    if (ahead > 1) {
+      this.lookTarget.addScaledVector(this.endTangent, (ahead - 1) * this.curveLength);
+    }
 
     // POI magnetism.
     for (const poi of this.pois) {

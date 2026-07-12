@@ -62,10 +62,18 @@ async function boot(): Promise<void> {
   // one warm-up frame behind the preloader so the first visible frame is real
   experience.update(0, 1 / 60, 0, 0);
 
-  const { muted } = await preloader.ready(() => {
-    audio.unlock(); // synchronous, inside the click gesture (iOS requirement)
-    haptics.prime(); // the file opens under your thumb; arms Android vibration
-  });
+  // deep link: #p=0.42 starts the walk at that progress (after the gate).
+  // #p=0.42&auto additionally skips the gate — dev builds only, for audits.
+  const hashParams = new URLSearchParams(location.hash.slice(1));
+  const deepLink = Number.parseFloat(hashParams.get('p') ?? '');
+  const autoEnter = import.meta.env.DEV && hashParams.has('auto');
+
+  const { muted } = autoEnter
+    ? { muted: true }
+    : await preloader.ready(() => {
+        audio.unlock(); // synchronous, inside the click gesture (iOS requirement)
+        haptics.prime(); // the file opens under your thumb; arms Android vibration
+      });
   audio.setMuted(muted);
   if (muted) document.getElementById('audio-toggle')!.setAttribute('aria-pressed', 'true');
   audio.prefetch(SCORE.slice(0, 3).map((c) => c.track));
@@ -73,12 +81,28 @@ async function boot(): Promise<void> {
   preloader.hide();
   hud.reveal();
   scroll.enabled = true;
+  if (Number.isFinite(deepLink)) {
+    scroll.jumpTo(deepLink);
+    if (autoEnter) {
+      scroll.snapTo(deepLink); // audits want the exact frame, not the glide
+      experience.rig.resetGaze();
+    }
+  }
 
   let hintDismissed = false;
   let lastCueIdx = -1;
+  let lastW = 0;
+  let lastH = 0;
 
   const ticker = new Ticker();
   ticker.add((dt, t) => {
+    // reconcile the canvas with the real viewport — resize events can land
+    // before the listener exists (async boot) or be swallowed by embeds
+    if (innerWidth !== lastW || innerHeight !== lastH) {
+      lastW = innerWidth;
+      lastH = innerHeight;
+      experience.resize();
+    }
     scroll.update(dt);
     const p = scroll.progress;
     experience.update(p, dt, t, scroll.velocity);
@@ -111,6 +135,17 @@ async function boot(): Promise<void> {
   ticker.start();
 
   addEventListener('resize', () => experience.resize());
+  addEventListener('hashchange', () => {
+    const hp = new URLSearchParams(location.hash.slice(1));
+    const p = Number.parseFloat(hp.get('p') ?? '');
+    if (!Number.isFinite(p)) return;
+    if (import.meta.env.DEV) {
+      scroll.snapTo(p);
+      experience.rig.resetGaze();
+    } else {
+      scroll.jumpTo(p);
+    }
+  });
 
   // @ts-expect-error debug handle
   window.__eiu = { experience, scroll, ticker, audio, haptics };
